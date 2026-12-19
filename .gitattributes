@@ -1,0 +1,4 @@
+# Normalize line endings across macOS & Windows
+* text=auto eol=lf
+*.bat text eol=crlf
+*.sh text eol=lf

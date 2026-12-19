@@ -1,0 +1,6 @@
+# Drishti Local Configuration (macOS & Windows compatible)
+# You can edit this file directly or update it from Settings in the UI.
+# Environment variable DRISHTI_DATA_DIR overrides data_dir if set.
+
+data_dir=~/drishti-data
+jira_base_url=https://your-company.atlassian.net/browse/
