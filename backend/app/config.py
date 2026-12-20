@@ -11,7 +11,7 @@ from app.services.file_io import atomic_write
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPERTIES_PATH = REPO_ROOT / "drishti.properties"
 DEFAULT_DATA_DIR = "~/drishti-data"
-DEFAULT_PORT = 8765
+DEFAULT_PORT = 9420
 
 
 def _read_properties(path: Path) -> dict[str, str]:
