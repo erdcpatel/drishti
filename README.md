@@ -36,20 +36,13 @@ jira_base_url=https://your-company.atlassian.net/browse/
 
 ## Quick Start (macOS & Windows)
 
+> **No Node.js / `npm` required to run Drishti** — the pre-built UI (`frontend/dist/`) is included in this repository.
+
 ### Prerequisites
 - **Python 3.13**
-- **Node.js + `npm`** (for building the frontend — `npm` only)
 - **Git** (recommended for automatic version history)
 
-### 1. Build the Frontend (`npm` only)
-```bash
-cd frontend
-npm install
-npm run build
-cd ..
-```
-
-### 2. Install Backend Dependencies (Python 3.13)
+### 1. Install Backend Dependencies (Python 3.13)
 
 **macOS / Linux:**
 ```bash
@@ -65,13 +58,27 @@ py -3.13 -m venv .venv
 pip install -e ".\backend[dev]"
 ```
 
-### 3. Run Drishti
+### 2. Run Drishti
 ```bash
 python start.py
 ```
 Or use the thin wrapper: `./start.sh` (macOS/Linux) or `start.bat` (Windows).
 
 Open **http://127.0.0.1:8000** (API docs available at **http://127.0.0.1:8000/docs**).
+
+---
+
+## Rebuilding the Frontend (Developers Only, `npm` only)
+
+Only needed if you modify files under `frontend/src/`:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+Commit the updated `frontend/dist/` alongside your UI changes so users can keep running Drishti without Node.js.
 
 ---
 
