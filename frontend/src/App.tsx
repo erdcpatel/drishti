@@ -838,11 +838,21 @@ export default function App() {
           <div className={`flex h-14 items-center justify-between px-3.5 border-b ${theme.border}`}>
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-bold text-xs tracking-tight ${
-                  isDark ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-900 text-white'
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                  isDark ? 'bg-zinc-100' : 'bg-zinc-900'
                 }`}
+                title="Drishti — Vision & Clarity"
               >
-                D
+                <svg viewBox="0 0 64 64" fill="none" className="w-5 h-5" aria-hidden="true">
+                  <path
+                    d="M8 32C14.5 20.5 22.8 14.5 32 14.5C41.2 14.5 49.5 20.5 56 32C49.5 43.5 41.2 49.5 32 49.5C22.8 49.5 14.5 43.5 8 32Z"
+                    stroke={isDark ? '#18181b' : '#fafafa'}
+                    strokeWidth="5"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="32" cy="32" r="10" fill="#f59e0b" />
+                  <circle cx="32" cy="32" r="4.2" fill={isDark ? '#fafafa' : '#18181b'} />
+                </svg>
               </div>
               {sidebarOpen && (
                 <div className="truncate">
