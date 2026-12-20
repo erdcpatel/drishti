@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BACKEND_DIR = ROOT / "backend"
 HOST = os.environ.get("DRISHTI_HOST", "127.0.0.1")
-PORT = int(os.environ.get("DRISHTI_PORT", "8000"))
+PORT = int(os.environ.get("DRISHTI_PORT", "8765"))
 URL = f"http://{HOST}:{PORT}"
 
 

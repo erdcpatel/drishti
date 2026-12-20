@@ -4,3 +4,4 @@
 
 data_dir=~/drishti-data
 jira_base_url=https://your-company.atlassian.net/browse/
+# Optional: override via DRISHTI_PORT env var (default: 8765)

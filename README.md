@@ -64,7 +64,9 @@ python start.py
 ```
 Or use the thin wrapper: `./start.sh` (macOS/Linux) or `start.bat` (Windows).
 
-Open **http://127.0.0.1:8000** (API docs available at **http://127.0.0.1:8000/docs**).
+Open **http://127.0.0.1:8765** (API docs available at **http://127.0.0.1:8765/docs**).
+
+*(To use a different port, set `DRISHTI_PORT`, e.g., `DRISHTI_PORT=9000 python start.py` on macOS/Linux or `$env:DRISHTI_PORT=9000; python start.py` on Windows PowerShell.)*
 
 ---
 
@@ -96,10 +98,10 @@ python -m pytest -v
 Terminal 1 (backend):
 ```bash
 cd backend
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8765
 ```
 
-Terminal 2 (frontend — Vite proxies `/api` to port `8000`):
+Terminal 2 (frontend — Vite proxies `/api` to port `8765`):
 ```bash
 cd frontend
 npm run dev
