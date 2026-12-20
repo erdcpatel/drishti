@@ -15,7 +15,7 @@ Works identically on **macOS** and **Windows**, with zero cloud lock-in and full
 - **People, Leads & Meetings Hubs:** Inline creation and inline editing (no cramped popups), spacious full-width Markdown boxes, solid **Full Screen** note editor, **600ms auto-save drafts**, Focus mode, Parking Lots, and **Copy for AI** review bundles.
 - **Global Search + Quick Capture (`⌘K` / `Ctrl+K`):** Instant search across tasks (including Jira IDs), ideas, people, leads, meetings, and notes. Press **Enter** to open the top match, or use `#q1`–`#q4`, `#email`, `#idea`, `@name` to capture.
 - **Zero-Delete Archive Cleanup (`Settings`):** Load sample data for learning, and move sample files into `archive/<YYYY-MM-DD-HHMMSS>/` when ready — nothing is ever deleted.
-- **Silent Local Git History:** Every write triggers an atomic UTF-8 LF write and local Git commit inside your docs folder.
+- **Fast Local Git Backups:** Files save atomically to disk immediately (`<2ms`). Git commits are batched on a configurable interval (default **4 hours**) or triggered manually via **Commit Now** — keeping the UI snappy on Windows and macOS.
 
 ---
 

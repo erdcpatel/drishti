@@ -4,4 +4,6 @@
 
 data_dir=~/drishti-data
 jira_base_url=https://your-company.atlassian.net/browse/
+# Batched local Git auto-commit interval in minutes (default: 240 = 4 hours; 0 = manual only)
+git_commit_interval_minutes=240
 # Optional: override via DRISHTI_PORT env var (default: 9420, auto-picks next free port)

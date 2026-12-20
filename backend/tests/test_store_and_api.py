@@ -122,9 +122,14 @@ def test_full_markdown_workflow_and_git_trail(tmp_path: Path) -> None:
     assert archive_dir.exists()
     assert sum(1 for _ in archive_dir.rglob("*.md")) == seeded["created"]
 
-    # Local Git audit trail exists
+    # Local Git stays instant (dirty, not committing per edit) until manual/scheduled commit
+    from app.services.git_service import get_pending_count, git_commit
+
+    assert get_pending_count(data_dir) >= 1
+    assert git_commit(data_dir, "Batch backup", force=True) is True
+    assert get_pending_count(data_dir) == 0
     commits = get_git_log(data_dir)
-    assert len(commits) >= 4
+    assert len(commits) == 1
 
 
 def test_api_bootstrap_and_crud(tmp_path: Path, monkeypatch) -> None:
@@ -290,5 +295,12 @@ def test_every_api_endpoint_round_trip(tmp_path: Path, monkeypatch) -> None:
     assert len(boot["meetings"]) == 1
     assert len(boot["ideas"]) == 1
     assert len(boot["tasks"]) == 2
-    assert len(boot["gitLog"]) >= 5
+    assert boot["settings"]["gitPendingChanges"] >= 1
+
+    # Manual Git commit endpoint flushes all pending changes into one commit
+    res = client.post("/api/git/commit", json={"message": "Test batch commit"})
+    assert res.status_code == 200
+    assert res.json()["committed"] is True
+    assert res.json()["pendingChanges"] == 0
+    assert len(res.json()["gitLog"]) == 1
 

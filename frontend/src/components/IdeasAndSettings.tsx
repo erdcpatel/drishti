@@ -507,6 +507,10 @@ export function SettingsScreen({
   onSaveDataDir,
   jiraBaseUrl,
   onSaveJiraBaseUrl,
+  gitCommitIntervalMinutes,
+  onSaveGitInterval,
+  gitPendingChanges,
+  onGitCommitNow,
   sampleCount,
   archiveBatches,
   gitLog,
@@ -519,6 +523,10 @@ export function SettingsScreen({
   onSaveDataDir: (dir: string) => void;
   jiraBaseUrl: string;
   onSaveJiraBaseUrl: (url: string) => void;
+  gitCommitIntervalMinutes: number;
+  onSaveGitInterval: (minutes: number) => void;
+  gitPendingChanges: number;
+  onGitCommitNow: () => void;
   sampleCount: number;
   archiveBatches: Array<{ timestamp: string; count: number }>;
   gitLog: GitCommit[];
@@ -527,6 +535,7 @@ export function SettingsScreen({
 }) {
   const [draftDir, setDraftDir] = useState(dataDir);
   const [draftJiraUrl, setDraftJiraUrl] = useState(jiraBaseUrl);
+  const [draftInterval, setDraftInterval] = useState(gitCommitIntervalMinutes);
 
   return (
     <div className="space-y-4">
@@ -586,7 +595,7 @@ export function SettingsScreen({
               isDark ? 'bg-zinc-950 border-zinc-800 text-zinc-300' : 'bg-zinc-50 border-zinc-200 text-zinc-700'
             }`}
           >
-            {`# drishti.properties\ndata_dir=${dataDir}\njira_base_url=${jiraBaseUrl}`}
+            {`# drishti.properties\ndata_dir=${dataDir}\njira_base_url=${jiraBaseUrl}\ngit_commit_interval_minutes=${gitCommitIntervalMinutes}`}
           </pre>
         </div>
       </div>
@@ -647,16 +656,42 @@ export function SettingsScreen({
         </div>
       </div>
 
-      {/* Local Git History */}
+      {/* Local Git History & Batched Backup */}
       <div className={`rounded-xl border overflow-hidden ${theme.card}`}>
-        <div className={`px-5 py-3.5 border-b flex items-center justify-between ${theme.border}`}>
+        <div className={`px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-2 ${theme.border}`}>
           <div className="flex items-center gap-2">
             <GitBranch className="w-4 h-4 text-emerald-500" />
             <h2 className="text-sm font-semibold">Local Git Audit Trail</h2>
+            <span className={`text-[11px] font-mono ${theme.muted}`}>
+              ({gitPendingChanges} pending)
+            </span>
           </div>
-          <span className={`text-[11px] flex items-center gap-1 ${theme.muted}`}>
-            <RefreshCw className="w-3 h-3" /> Auto-commit enabled
-          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={draftInterval}
+              onChange={(e) => {
+                const mins = Number(e.target.value);
+                setDraftInterval(mins);
+                onSaveGitInterval(mins);
+              }}
+              className={`px-2 py-1 rounded-md border text-[11px] outline-none ${theme.input}`}
+              title="Git auto-commit interval"
+            >
+              <option value={0}>Manual commits only</option>
+              <option value={60}>Auto-commit every 1 hr</option>
+              <option value={240}>Auto-commit every 4 hrs</option>
+              <option value={1440}>Auto-commit daily</option>
+            </select>
+            <button
+              onClick={onGitCommitNow}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-medium ${theme.btnPrimary}`}
+            >
+              <RefreshCw className="w-3 h-3" /> Commit Now
+            </button>
+          </div>
+        </div>
+        <div className={`px-5 py-2 text-[11px] border-b ${theme.border} ${theme.muted}`}>
+          Files save to disk immediately on every edit. Git commits are batched on the interval above (or manually) so the UI stays fast on Windows and macOS.
         </div>
         <div className={`divide-y ${isDark ? 'divide-zinc-800/80' : 'divide-zinc-100'}`}>
           {gitLog.map((c, idx) => (

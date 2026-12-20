@@ -7,6 +7,8 @@ export interface BootstrapResponse {
     resolvedDataDir: string;
     jiraBaseUrl: string;
     gitAvailable: boolean;
+    gitCommitIntervalMinutes: number;
+    gitPendingChanges: number;
   };
   tasks: Task[];
   ideas: Idea[];
@@ -40,8 +42,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   bootstrap: () => request<BootstrapResponse>('/api/bootstrap'),
   gitLog: () => request<GitCommit[]>('/api/git/log'),
-  saveSettings: (body: { dataDir?: string; jiraBaseUrl?: string }) =>
-    request<{ dataDir: string; resolvedDataDir: string; jiraBaseUrl: string }>('/api/settings', {
+  gitCommitNow: (message = 'Manual backup') =>
+    request<{ committed: boolean; pendingChanges: number; gitLog: GitCommit[] }>('/api/git/commit', {
+      method: 'POST',
+      body: JSON.stringify({ message })
+    }),
+  saveSettings: (body: { dataDir?: string; jiraBaseUrl?: string; gitCommitIntervalMinutes?: number }) =>
+    request<{ dataDir: string; resolvedDataDir: string; jiraBaseUrl: string; gitCommitIntervalMinutes: number }>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(body)
     }),

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -13,9 +15,38 @@ from pydantic import BaseModel, Field
 
 from app.config import load_config, update_config
 from app.services import store
-from app.services.git_service import get_git_log, is_git_available
+from app.services.git_service import (
+    commit_if_due,
+    get_git_log,
+    get_pending_count,
+    git_commit,
+    is_git_available,
+)
 
-app = FastAPI(title="Drishti — Local Work Hub", version="1.0.0")
+_STOP_EVENT = threading.Event()
+
+
+def _git_backup_loop() -> None:
+    while not _STOP_EVENT.wait(300):  # check every 5 minutes
+        try:
+            cfg = load_config()
+            commit_if_due(cfg.data_dir, cfg.git_commit_interval_minutes)
+        except Exception:
+            pass
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _STOP_EVENT.clear()
+    thread = threading.Thread(target=_git_backup_loop, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        _STOP_EVENT.set()
+
+
+app = FastAPI(title="Drishti — Local Work Hub", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,6 +71,11 @@ app.add_middleware(
 class SettingsUpdate(BaseModel):
     dataDir: str | None = None
     jiraBaseUrl: str | None = None
+    gitCommitIntervalMinutes: int | None = None
+
+
+class GitCommitRequest(BaseModel):
+    message: str = "Manual backup"
 
 
 class TaskCreate(BaseModel):
@@ -182,6 +218,8 @@ def bootstrap() -> dict[str, Any]:
             "resolvedDataDir": str(data_dir),
             "jiraBaseUrl": cfg.jira_base_url,
             "gitAvailable": is_git_available(),
+            "gitCommitIntervalMinutes": cfg.git_commit_interval_minutes,
+            "gitPendingChanges": get_pending_count(data_dir),
         },
         "tasks": store.list_tasks(data_dir, errors),
         "ideas": store.list_ideas(data_dir, errors),
@@ -197,12 +235,17 @@ def bootstrap() -> dict[str, Any]:
 
 @app.put("/api/settings")
 def put_settings(body: SettingsUpdate) -> dict[str, Any]:
-    cfg = update_config(data_dir=body.dataDir, jira_base_url=body.jiraBaseUrl)
+    cfg = update_config(
+        data_dir=body.dataDir,
+        jira_base_url=body.jiraBaseUrl,
+        git_commit_interval_minutes=body.gitCommitIntervalMinutes,
+    )
     store.ensure_workspace(cfg.data_dir)
     return {
         "dataDir": cfg.data_dir_raw,
         "resolvedDataDir": str(cfg.data_dir),
         "jiraBaseUrl": cfg.jira_base_url,
+        "gitCommitIntervalMinutes": cfg.git_commit_interval_minutes,
     }
 
 
@@ -227,6 +270,29 @@ def cleanup_sample() -> dict[str, Any]:
 @app.get("/api/git/log")
 def git_log(limit: int = Query(default=20, ge=1, le=100)) -> list[dict[str, str]]:
     return get_git_log(_current_data_dir(), limit=limit)
+
+
+@app.get("/api/git/status")
+def git_status() -> dict[str, Any]:
+    cfg = load_config()
+    store.ensure_workspace(cfg.data_dir)
+    return {
+        "gitAvailable": is_git_available(),
+        "pendingChanges": get_pending_count(cfg.data_dir),
+        "intervalMinutes": cfg.git_commit_interval_minutes,
+    }
+
+
+@app.post("/api/git/commit")
+def git_commit_now(body: GitCommitRequest | None = None) -> dict[str, Any]:
+    data_dir = _current_data_dir()
+    msg = (body.message if body and body.message.strip() else "Manual backup").strip()
+    committed = git_commit(data_dir, msg, force=True)
+    return {
+        "committed": committed,
+        "pendingChanges": get_pending_count(data_dir),
+        "gitLog": get_git_log(data_dir),
+    }
 
 
 @app.get("/api/search")

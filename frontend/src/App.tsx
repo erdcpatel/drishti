@@ -138,6 +138,8 @@ export default function App() {
   // Settings & Local Git State
   const [dataDir, setDataDir] = useState('~/drishti-data');
   const [jiraBaseUrl, setJiraBaseUrl] = useState('');
+  const [gitCommitIntervalMinutes, setGitCommitIntervalMinutes] = useState(240);
+  const [gitPendingChanges, setGitPendingChanges] = useState(0);
   const [archiveBatches, setArchiveBatches] = useState<Array<{ timestamp: string; count: number }>>([]);
   const [gitLog, setGitLog] = useState<GitCommit[]>([]);
 
@@ -168,6 +170,8 @@ export default function App() {
       setToday(data.today);
       setDataDir(data.settings.dataDir);
       setJiraBaseUrl(data.settings.jiraBaseUrl);
+      setGitCommitIntervalMinutes(data.settings.gitCommitIntervalMinutes ?? 240);
+      setGitPendingChanges(data.settings.gitPendingChanges ?? 0);
       setTasks(data.tasks);
       setIdeas(data.ideas);
       setPeople(data.people);
@@ -200,13 +204,37 @@ export default function App() {
 
   const recordChange = (toastMsg: string, gitMsg?: string) => {
     if (gitMsg) {
-      setGitStatus({ message: gitMsg, time: 'just now' });
-      void api.gitLog().then(setGitLog).catch(() => {});
+      setGitPendingChanges((n) => n + 1);
+      setGitStatus({ message: 'unsaved in git', time: 'pending' });
     }
     setToast(toastMsg);
     window.setTimeout(() => {
       setToast((prev) => (prev === toastMsg ? null : prev));
     }, 3200);
+  };
+
+  const handleGitCommitNow = async () => {
+    try {
+      const res = await api.gitCommitNow();
+      setGitPendingChanges(res.pendingChanges);
+      setGitLog(res.gitLog);
+      setGitStatus({
+        message: res.committed ? 'committed' : 'git clean',
+        time: 'just now'
+      });
+      setToast(res.committed ? 'Git snapshot committed' : 'No pending changes to commit');
+      window.setTimeout(() => setToast(null), 3000);
+    } catch (err) {
+      setToast(`Git commit failed: ${err instanceof Error ? err.message : 'error'}`);
+      window.setTimeout(() => setToast(null), 3200);
+    }
+  };
+
+  const handleSaveGitInterval = async (minutes: number) => {
+    await api.saveSettings({ gitCommitIntervalMinutes: minutes });
+    setGitCommitIntervalMinutes(minutes);
+    setToast(minutes === 0 ? 'Git commits set to manual only' : `Git auto-commit set to every ${minutes}m`);
+    window.setTimeout(() => setToast(null), 3000);
   };
 
   useEffect(() => {
@@ -874,16 +902,22 @@ export default function App() {
           <div className={`p-2.5 border-t space-y-2 ${theme.border}`}>
             {sidebarOpen && (
               <button
-                onClick={() => setActiveNav('settings')}
+                onClick={() => void handleGitCommitNow()}
                 className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[11px] font-mono border text-left transition-colors ${
                   isDark
                     ? 'bg-zinc-900/80 border-zinc-800 text-zinc-400 hover:border-zinc-700'
                     : 'bg-zinc-50 border-zinc-200/80 text-zinc-600 hover:border-zinc-300'
                 }`}
-                title="View storage path & local Git history"
+                title="Click to create a local Git backup commit now"
               >
-                <GitBranch className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="truncate">{gitStatus.message}</span>
+                <GitBranch
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    gitPendingChanges > 0 ? 'text-amber-500' : 'text-emerald-500'
+                  }`}
+                />
+                <span className="truncate">
+                  {gitPendingChanges > 0 ? `${gitPendingChanges} pending · Commit` : gitStatus.message}
+                </span>
                 <span className="ml-auto shrink-0 opacity-70">{gitStatus.time}</span>
               </button>
             )}
@@ -1086,6 +1120,10 @@ export default function App() {
                   onSaveDataDir={handleSaveDataDir}
                   jiraBaseUrl={jiraBaseUrl}
                   onSaveJiraBaseUrl={handleSaveJiraBaseUrl}
+                  gitCommitIntervalMinutes={gitCommitIntervalMinutes}
+                  onSaveGitInterval={(mins) => void handleSaveGitInterval(mins)}
+                  gitPendingChanges={gitPendingChanges}
+                  onGitCommitNow={() => void handleGitCommitNow()}
                   sampleCount={sampleCount}
                   archiveBatches={archiveBatches}
                   gitLog={gitLog}
