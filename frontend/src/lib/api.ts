@@ -61,6 +61,11 @@ export const api = {
 
   createTask: (body: Record<string, unknown>) =>
     request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify(body) }),
+  reorderTasks: (quadrant: 'Q1' | 'Q2' | 'Q3' | 'Q4', taskIds: string[]) =>
+    request<Task[]>('/api/tasks/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ quadrant, taskIds })
+    }),
   updateTask: (id: string, body: Record<string, unknown>) =>
     request<Task>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   addTaskComment: (id: string, comment: string, status?: string) =>

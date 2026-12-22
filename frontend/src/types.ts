@@ -19,6 +19,7 @@ export interface Task {
   urgent: boolean;
   important: boolean;
   myDay: boolean;
+  rank?: number;
   type: TaskType;
   dueDate: string;
   jiraId?: string;

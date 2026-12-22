@@ -304,3 +304,61 @@ def test_every_api_endpoint_round_trip(tmp_path: Path, monkeypatch) -> None:
     assert res.json()["pendingChanges"] == 0
     assert len(res.json()["gitLog"]) == 1
 
+
+def test_task_reorder_backward_compatible_and_cross_quadrant(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "reorder-data"
+    monkeypatch.setenv("DRISHTI_DATA_DIR", str(data_dir))
+    client = TestClient(app)
+
+    # Create legacy task WITHOUT rank in YAML frontmatter
+    store.ensure_workspace(data_dir)
+    legacy = data_dir / "tasks" / "active" / "T-001-legacy-task.md"
+    legacy.write_text(
+        """---
+id: T-001
+title: Legacy task without rank
+assignee: me
+status: todo
+urgent: true
+important: true
+my_day: false
+type: management
+created: 2026-12-01
+updated: 2026-12-01
+---
+
+## Details & Notes
+Old format.
+
+## Update History
+- 2026-12-01: Created.
+""",
+        encoding="utf-8",
+    )
+
+    t1 = next(t for t in client.get("/api/tasks").json() if t["id"] == "T-001")
+    assert t1["rank"] == 0
+
+    t2 = client.post("/api/tasks", json={"title": "Second Q1", "urgent": True, "important": True}).json()
+    t3 = client.post("/api/tasks", json={"title": "Q2 task", "urgent": False, "important": True}).json()
+
+    # In-quadrant reorder (silent: should NOT add history lines)
+    history_before = len(t1["history"])
+    res = client.post("/api/tasks/reorder", json={"quadrant": "Q1", "taskIds": [t2["id"], "T-001"]})
+    assert res.status_code == 200
+    by_id = {t["id"]: t for t in res.json()}
+    assert by_id[t2["id"]]["rank"] == 1
+    assert by_id["T-001"]["rank"] == 2
+    assert len(by_id["T-001"]["history"]) == history_before
+
+    # Cross-quadrant drag: move Q2 task (t3) into Q1 at position 2
+    res2 = client.post("/api/tasks/reorder", json={"quadrant": "Q1", "taskIds": [t2["id"], t3["id"], "T-001"]})
+    assert res2.status_code == 200
+    by_id2 = {t["id"]: t for t in res2.json()}
+    assert by_id2[t3["id"]]["urgent"] is True
+    assert by_id2[t3["id"]]["important"] is True
+    assert by_id2[t3["id"]]["rank"] == 2
+    assert any("Moved to Q1" in h for h in by_id2[t3["id"]]["history"])
+    assert by_id2["T-001"]["rank"] == 3
+
+

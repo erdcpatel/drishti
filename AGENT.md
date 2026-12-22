@@ -72,6 +72,7 @@ urgent: true                 # true | false
 important: true              # true | false
 my_day: false                # true | false
 type: dev_work               # dev_work | email_reply | management | personal
+rank: 1                      # optional int (1 = top within quadrant; omit if unranked)
 due_date: 2026-12-20         # YYYY-MM-DD or null
 jira_id: PLAT-412            # optional string or null
 source: people/rahul-sharma.md

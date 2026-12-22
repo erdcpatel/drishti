@@ -116,6 +116,11 @@ class TaskComplete(BaseModel):
     copyToReview: bool = False
 
 
+class TaskReorder(BaseModel):
+    quadrant: str
+    taskIds: list[str]
+
+
 class IdeaCreate(BaseModel):
     title: str = Field(min_length=1)
     proposedBy: str = "me"
@@ -312,6 +317,14 @@ def get_tasks() -> list[dict[str, Any]]:
 @app.post("/api/tasks")
 def post_task(body: TaskCreate) -> dict[str, Any]:
     return store.create_task(_current_data_dir(), body.model_dump())
+
+
+@app.post("/api/tasks/reorder")
+def post_tasks_reorder(body: TaskReorder) -> list[dict[str, Any]]:
+    try:
+        return store.reorder_tasks(_current_data_dir(), body.quadrant, body.taskIds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.patch("/api/tasks/{task_id}")

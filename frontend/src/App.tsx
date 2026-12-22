@@ -316,6 +316,36 @@ export default function App() {
     }
   };
 
+  const handleReorderTasks = async (quadrant: 'Q1' | 'Q2' | 'Q3' | 'Q4', taskIds: string[]) => {
+    const prevTasks = tasks;
+    const flags: Record<'Q1' | 'Q2' | 'Q3' | 'Q4', { urgent: boolean; important: boolean }> = {
+      Q1: { urgent: true, important: true },
+      Q2: { urgent: false, important: true },
+      Q3: { urgent: true, important: false },
+      Q4: { urgent: false, important: false }
+    };
+    const { urgent, important } = flags[quadrant];
+    const rankMap = new Map(taskIds.map((id, idx) => [id, idx + 1]));
+
+    // Optimistic update so cards snap immediately without flicker
+    setTasks((prev) =>
+      prev.map((t) => {
+        const nextRank = rankMap.get(t.id);
+        if (!nextRank) return t;
+        return { ...t, urgent, important, rank: nextRank };
+      })
+    );
+
+    try {
+      const updatedAll = await api.reorderTasks(quadrant, taskIds);
+      setTasks(updatedAll);
+      recordChange(`Updated ${quadrant} order`, `Reorder ${quadrant}`);
+    } catch (err) {
+      setTasks(prevTasks);
+      recordChange(`Reorder failed: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  };
+
   const handleSaveTaskEdits = async (updatedTask: Task, note?: string) => {
     try {
       const saved = await api.updateTask(updatedTask.id, {
@@ -1040,6 +1070,7 @@ export default function App() {
                   setMaximizedQuadrant={setMaximizedQuadrant}
                   jiraBaseUrl={jiraBaseUrl}
                   onToggleFlag={handleToggleTaskFlag}
+                  onReorderTasks={handleReorderTasks}
                   onOpenTask={setEditingTaskId}
                   onCompleteTask={setCompletingTaskId}
                 />
@@ -1509,6 +1540,7 @@ function MatrixScreen({
   setMaximizedQuadrant,
   jiraBaseUrl,
   onToggleFlag,
+  onReorderTasks,
   onOpenTask,
   onCompleteTask
 }: {
@@ -1523,10 +1555,23 @@ function MatrixScreen({
   setMaximizedQuadrant: (q: 'Q1' | 'Q2' | 'Q3' | 'Q4' | null) => void;
   jiraBaseUrl: string;
   onToggleFlag: (taskId: string, field: 'urgent' | 'important' | 'myDay') => void;
+  onReorderTasks: (quadrant: 'Q1' | 'Q2' | 'Q3' | 'Q4', taskIds: string[]) => void;
   onOpenTask: (id: string) => void;
   onCompleteTask: (id: string) => void;
 }) {
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverQuadrant, setDragOverQuadrant] = useState<'Q1' | 'Q2' | 'Q3' | 'Q4' | null>(null);
+  const [dragOverRow, setDragOverRow] = useState<{ id: string; position: 'before' | 'after' } | null>(null);
+
   const doneTasks = useMemo(() => allTasks.filter((t) => t.status === 'done'), [allTasks]);
+
+  const sortByRank = (list: Task[]) =>
+    [...list].sort((a, b) => {
+      const ra = a.rank && a.rank > 0 ? a.rank : Number.MAX_SAFE_INTEGER;
+      const rb = b.rank && b.rank > 0 ? b.rank : Number.MAX_SAFE_INTEGER;
+      if (ra !== rb) return ra - rb;
+      return b.id.localeCompare(a.id);
+    });
 
   const filteredTasks = useMemo(() => {
     if (filter === 'all') return tasks;
@@ -1538,34 +1583,83 @@ function MatrixScreen({
     return tasks.filter((t) => t.assignee === filter);
   }, [tasks, doneTasks, filter]);
 
-  const quadrants = [
+  const activeFlags = (qId: 'Q1' | 'Q2' | 'Q3' | 'Q4') => {
+    if (qId === 'Q1') return (t: Task) => t.urgent && t.important;
+    if (qId === 'Q2') return (t: Task) => !t.urgent && t.important;
+    if (qId === 'Q3') return (t: Task) => t.urgent && !t.important;
+    return (t: Task) => !t.urgent && !t.important;
+  };
+
+  const clearDragState = () => {
+    setDraggedTaskId(null);
+    setDragOverQuadrant(null);
+    setDragOverRow(null);
+  };
+
+  const commitDrop = (
+    targetQuadrant: 'Q1' | 'Q2' | 'Q3' | 'Q4',
+    targetTaskId?: string,
+    position: 'before' | 'after' = 'after',
+    overrideDraggedId?: string
+  ) => {
+    const movedId = overrideDraggedId || draggedTaskId;
+    clearDragState();
+    if (!movedId || movedId === targetTaskId) return;
+
+    // Build full ordered ID list for the target quadrant across ALL active tasks (filter-safe)
+    const predicate = activeFlags(targetQuadrant);
+    const currentOrder = sortByRank(tasks.filter(predicate))
+      .map((t) => t.id)
+      .filter((id) => id !== movedId);
+
+    if (targetTaskId) {
+      const idx = currentOrder.indexOf(targetTaskId);
+      if (idx >= 0) {
+        currentOrder.splice(position === 'before' ? idx : idx + 1, 0, movedId);
+      } else {
+        currentOrder.push(movedId);
+      }
+    } else {
+      currentOrder.push(movedId);
+    }
+
+    onReorderTasks(targetQuadrant, currentOrder);
+  };
+
+  const quadrants: Array<{
+    id: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+    title: string;
+    subtitle: string;
+    accent: string;
+    items: Task[];
+  }> = [
     {
       id: 'Q1',
       title: 'Q1: Do Now',
       subtitle: 'Urgent & Important',
       accent: isDark ? 'text-rose-400' : 'text-rose-600',
-      items: filteredTasks.filter((t) => t.urgent && t.important)
+      items: sortByRank(filteredTasks.filter((t) => t.urgent && t.important))
     },
     {
       id: 'Q2',
       title: 'Q2: Schedule',
       subtitle: 'Important, Not Urgent',
       accent: isDark ? 'text-blue-400' : 'text-blue-600',
-      items: filteredTasks.filter((t) => !t.urgent && t.important)
+      items: sortByRank(filteredTasks.filter((t) => !t.urgent && t.important))
     },
     {
       id: 'Q3',
       title: 'Q3: Delegate',
       subtitle: 'Urgent, Not Important',
       accent: isDark ? 'text-amber-400' : 'text-amber-600',
-      items: filteredTasks.filter((t) => t.urgent && !t.important)
+      items: sortByRank(filteredTasks.filter((t) => t.urgent && !t.important))
     },
     {
       id: 'Q4',
       title: 'Q4: Backlog',
       subtitle: 'Neither Urgent nor Important',
       accent: theme.muted,
-      items: filteredTasks.filter((t) => !t.urgent && !t.important)
+      items: sortByRank(filteredTasks.filter((t) => !t.urgent && !t.important))
     }
   ];
 
@@ -1601,7 +1695,7 @@ function MatrixScreen({
         <span className={`text-[11px] ${theme.muted}`}>
           {filter === 'done'
             ? `${doneTasks.length} completed`
-            : `${filteredTasks.length} active · click row to edit · U Urgent · I Important · ★ My Day`}
+            : `${filteredTasks.length} active · drag rows to move or reorder · U Urgent · I Important · ★ My Day`}
         </span>
       </div>
 
@@ -1651,8 +1745,34 @@ function MatrixScreen({
           .filter((q) => !maximizedQuadrant || q.id === maximizedQuadrant)
           .map((q) => {
             const isMax = maximizedQuadrant === q.id;
+            const isDropQuadrant = dragOverQuadrant === q.id && draggedTaskId !== null;
             return (
-              <div key={q.id} className={`rounded-xl border flex flex-col min-h-[200px] overflow-hidden ${theme.card}`}>
+              <div
+                key={q.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverQuadrant !== q.id) setDragOverQuadrant(q.id);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverQuadrant((prev) => (prev === q.id ? null : prev));
+                    setDragOverRow(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const movedId = e.dataTransfer.getData('text/plain') || draggedTaskId || undefined;
+                  commitDrop(q.id, undefined, 'after', movedId);
+                }}
+                className={`rounded-xl border flex flex-col min-h-[200px] overflow-hidden transition-shadow ${theme.card} ${
+                  isDropQuadrant
+                    ? isDark
+                      ? 'ring-2 ring-blue-500/60 border-blue-500/60'
+                      : 'ring-2 ring-blue-400/70 border-blue-400/70'
+                    : ''
+                }`}
+              >
                 <div className={`px-3.5 py-2 border-b flex items-center justify-between shrink-0 ${theme.border}`}>
                   <div className="flex items-center gap-2 min-w-0">
                     <h3 className={`text-xs font-semibold ${q.accent}`}>{q.title}</h3>
@@ -1678,10 +1798,45 @@ function MatrixScreen({
                   No tasks in {q.id}
                 </div>
               ) : (
-                q.items.map((task) => (
+                q.items.map((task) => {
+                  const isDragging = draggedTaskId === task.id;
+                  const dropPos = dragOverRow?.id === task.id ? dragOverRow.position : null;
+                  return (
                   <div
                     key={task.id}
-                    className={`px-3 py-1.5 flex items-center justify-between gap-2 transition-colors ${
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggedTaskId(task.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', task.id);
+                    }}
+                    onDragEnd={clearDragState}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.dataTransfer.dropEffect = 'move';
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const pos: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                      if (dragOverQuadrant !== q.id) setDragOverQuadrant(q.id);
+                      if (dragOverRow?.id !== task.id || dragOverRow.position !== pos) {
+                        setDragOverRow({ id: task.id, position: pos });
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const movedId = e.dataTransfer.getData('text/plain') || draggedTaskId || undefined;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const pos: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                      commitDrop(q.id, task.id, pos, movedId);
+                    }}
+                    className={`px-3 py-1.5 flex items-center justify-between gap-2 transition-colors cursor-grab active:cursor-grabbing ${
+                      isDragging ? 'opacity-40' : ''
+                    } ${
+                      dropPos === 'before' ? 'border-t-2 border-t-blue-500' : ''
+                    } ${
+                      dropPos === 'after' ? 'border-b-2 border-b-blue-500' : ''
+                    } ${
                       isDark ? 'hover:bg-zinc-800/40' : 'hover:bg-zinc-50'
                     }`}
                   >
@@ -1809,7 +1964,8 @@ function MatrixScreen({
                       </button>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

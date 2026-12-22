@@ -199,6 +199,9 @@ def _serialize_task(task: dict[str, Any]) -> tuple[dict[str, Any], str]:
         "updated": today_iso(),
         "completed": task.get("completed") or None,
     }
+    raw_rank = task.get("rank")
+    if isinstance(raw_rank, int) and raw_rank > 0:
+        meta["rank"] = raw_rank
     if task.get("sample"):
         meta["sample"] = True
 
@@ -221,6 +224,14 @@ def _serialize_task(task: dict[str, Any]) -> tuple[dict[str, Any], str]:
     return meta, body
 
 
+def _parse_rank(value: Any) -> int:
+    try:
+        parsed = int(value)
+        return parsed if parsed > 0 else 0
+    except (TypeError, ValueError):
+        return 0
+
+
 def _deserialize_task(path: Path) -> dict[str, Any]:
     meta, body = read_markdown(path)
     sections = _split_h2_sections(body)
@@ -233,6 +244,7 @@ def _deserialize_task(path: Path) -> dict[str, Any]:
         "urgent": bool(meta.get("urgent", False)),
         "important": bool(meta.get("important", False)),
         "myDay": bool(meta.get("my_day", False)),
+        "rank": _parse_rank(meta.get("rank")),
         "type": str(meta.get("type") or "management"),
         "dueDate": str(meta.get("due_date") or ""),
         "jiraId": str(meta.get("jira_id") or ""),
@@ -431,6 +443,68 @@ def complete_task(
 
     git_commit(data_dir, f"Complete {current['id']}: moved to done")
     return _deserialize_task(dest)
+
+
+_QUADRANT_FLAGS: dict[str, tuple[bool, bool]] = {
+    "Q1": (True, True),
+    "Q2": (False, True),
+    "Q3": (True, False),
+    "Q4": (False, False),
+}
+
+
+def reorder_tasks(data_dir: Path, quadrant: str, task_ids: list[str]) -> list[dict[str, Any]]:
+    """Reorder tasks within a quadrant (and move cross-quadrant if dropped from another).
+
+    Backward compatible: only writes files whose rank or quadrant actually changed.
+    Pure rank changes are silent (no noisy ## Update History spam).
+    """
+    ensure_workspace(data_dir)
+    q = quadrant.upper()
+    if q not in _QUADRANT_FLAGS:
+        raise ValueError(f"Invalid quadrant '{quadrant}'. Expected Q1, Q2, Q3, or Q4.")
+    urgent, important = _QUADRANT_FLAGS[q]
+
+    seen: set[str] = set()
+    changed_any = False
+
+    for position, raw_id in enumerate(task_ids, start=1):
+        task_id = str(raw_id).strip().upper()
+        if not task_id or task_id in seen:
+            continue
+        seen.add(task_id)
+
+        path = _find_task_file(data_dir, task_id)
+        if not path:
+            continue
+        current = _deserialize_task(path)
+        quadrant_changed = current["urgent"] != urgent or current["important"] != important
+        rank_changed = current.get("rank", 0) != position
+
+        if not quadrant_changed and not rank_changed:
+            continue
+
+        current["urgent"] = urgent
+        current["important"] = important
+        current["rank"] = position
+        if quadrant_changed:
+            current["history"] = [f"{today_iso()}: Moved to {q} (urgent={urgent}, important={important})", *current["history"]]
+
+        meta, body = _serialize_task(
+            {
+                **current,
+                "my_day": current["myDay"],
+                "due_date": current["dueDate"] or None,
+                "jira_id": current["jiraId"] or None,
+                "completion_feedback": current["completionFeedback"],
+            }
+        )
+        write_markdown(path, meta, body)
+        changed_any = True
+
+    if changed_any:
+        git_commit(data_dir, f"Reorder tasks in {q}")
+    return list_tasks(data_dir)
 
 
 # ============================================================================
