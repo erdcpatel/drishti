@@ -13,6 +13,6 @@ data/
 drishti.properties
 leadmark.properties
 backend/leadmark/static/
-dist/
+backend/dist/
 .DS_Store
 Thumbs.db
