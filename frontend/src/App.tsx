@@ -874,14 +874,14 @@ export default function App() {
                 title="Leadmark — Local Work Hub"
               >
                 <svg viewBox="0 0 64 64" fill="none" className="w-5 h-5" aria-hidden="true">
+                  <path d="M18 11h28v42l-14-9.5L18 53V11z" fill={isDark ? '#18181b' : '#fafafa'} />
                   <path
-                    d="M8 32C14.5 20.5 22.8 14.5 32 14.5C41.2 14.5 49.5 20.5 56 32C49.5 43.5 41.2 49.5 32 49.5C22.8 49.5 14.5 43.5 8 32Z"
-                    stroke={isDark ? '#18181b' : '#fafafa'}
+                    d="M25 28.5l5 5 10-11"
+                    stroke="#f59e0b"
                     strokeWidth="5"
+                    strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  <circle cx="32" cy="32" r="10" fill="#f59e0b" />
-                  <circle cx="32" cy="32" r="4.2" fill={isDark ? '#fafafa' : '#18181b'} />
                 </svg>
               </div>
               {sidebarOpen && (
