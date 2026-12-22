@@ -136,7 +136,7 @@ export default function App() {
   const [rituals, setRituals] = useState<Ritual[]>([]);
 
   // Settings & Local Git State
-  const [dataDir, setDataDir] = useState('~/drishti-data');
+  const [dataDir, setDataDir] = useState('~/leadmark-data');
   const [jiraBaseUrl, setJiraBaseUrl] = useState('');
   const [gitCommitIntervalMinutes, setGitCommitIntervalMinutes] = useState(240);
   const [gitPendingChanges, setGitPendingChanges] = useState(0);
@@ -820,13 +820,13 @@ export default function App() {
   const handleSaveDataDir = async (dir: string) => {
     await api.saveSettings({ dataDir: dir });
     await refreshAll(true);
-    recordChange(`Updated drishti.properties -> data_dir=${dir}`, `Config: set data_dir`);
+    recordChange(`Updated leadmark.properties -> data_dir=${dir}`, `Config: set data_dir`);
   };
 
   const handleSaveJiraBaseUrl = async (url: string) => {
     await api.saveSettings({ jiraBaseUrl: url });
     setJiraBaseUrl(url);
-    recordChange(`Updated drishti.properties -> jira_base_url`, `Config: set jira_base_url`);
+    recordChange(`Updated leadmark.properties -> jira_base_url`, `Config: set jira_base_url`);
   };
 
   const navItems: Array<{ id: NavId; label: string; icon: React.ComponentType<{ className?: string }>; count: string | number }> = [
@@ -871,7 +871,7 @@ export default function App() {
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
                   isDark ? 'bg-zinc-100' : 'bg-zinc-900'
                 }`}
-                title="Drishti — Vision & Clarity"
+                title="Leadmark — Local Work Hub"
               >
                 <svg viewBox="0 0 64 64" fill="none" className="w-5 h-5" aria-hidden="true">
                   <path
@@ -886,7 +886,7 @@ export default function App() {
               </div>
               {sidebarOpen && (
                 <div className="truncate">
-                  <div className="text-sm font-semibold tracking-tight leading-none">Drishti</div>
+                  <div className="text-sm font-semibold tracking-tight leading-none">Leadmark</div>
                   <div className={`text-[11px] mt-0.5 ${theme.muted}`}>Local Work Hub</div>
                 </div>
               )}

@@ -1,8 +1,15 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "drishti-backend"
+name = "leadmark"
 version = "0.1.0"
-description = "Local-first Markdown + YAML + Git backend for Drishti Work Hub"
+description = "Local-first Markdown + YAML + Git work hub for managers, leads, and AI agents"
+readme = { file = "../README.md", content-type = "text/markdown" }
 requires-python = ">=3.13"
+authors = [{ name = "erdcpatel" }]
+keywords = ["markdown", "productivity", "management", "eisenhower", "tasks", "local-first", "git"]
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.34.0",
@@ -15,6 +22,19 @@ dev = [
     "pytest>=8.3.0",
     "httpx>=0.28.0",
 ]
+
+[project.scripts]
+leadmark = "leadmark.cli:main"
+
+[project.urls]
+Repository = "https://github.com/erdcpatel/leadmark"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["leadmark*"]
+
+[tool.setuptools.package-data]
+leadmark = ["static/*", "static/**/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

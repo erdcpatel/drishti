@@ -11,5 +11,8 @@ frontend/node_modules/
 # Local user data & secrets (keep separate from app repo)
 data/
 drishti.properties
+leadmark.properties
+backend/leadmark/static/
+dist/
 .DS_Store
 Thumbs.db

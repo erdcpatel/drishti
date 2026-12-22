@@ -9,9 +9,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from app.services.file_io import atomic_write, read_markdown, slugify, write_markdown
-from app.services.git_service import ensure_git_repo, git_commit
-from app.services.templates import AGENT_MD_CONTENT, MIDYEAR_REVIEW_PROMPT
+from leadmark.services.file_io import atomic_write, read_markdown, slugify, write_markdown
+from leadmark.services.git_service import ensure_git_repo, git_commit
+from leadmark.services.templates import AGENT_MD_CONTENT, MIDYEAR_REVIEW_PROMPT
 
 DATE_RE = re.compile(r"^###\s+(\d{4}-\d{2}-\d{2})\s*$")
 BULLET_RE = re.compile(r"^-\s+(.*)$")

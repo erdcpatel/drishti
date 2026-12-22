@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from app.services.file_io import atomic_write
+from leadmark.services.file_io import atomic_write
 
 _GIT_LOCK = threading.Lock()
 _INITIALIZED_DIRS: set[str] = set()
@@ -49,8 +49,8 @@ def ensure_git_repo(data_dir: Path) -> bool:
         git_dir = data_dir / ".git"
         if not git_dir.exists():
             _run_git(data_dir, "init")
-            _run_git(data_dir, "config", "user.name", "Drishti Local")
-            _run_git(data_dir, "config", "user.email", "drishti@local")
+            _run_git(data_dir, "config", "user.name", "Leadmark Local")
+            _run_git(data_dir, "config", "user.email", "leadmark@local")
             _run_git(data_dir, "config", "core.autocrlf", "false")
         gitattributes = data_dir / ".gitattributes"
         if not gitattributes.exists():
@@ -83,8 +83,8 @@ def git_commit(data_dir: Path, message: str, *, force: bool = False) -> bool:
             return False
         res = _run_git(data_dir, "commit", "-m", message)
         if res.returncode != 0:
-            _run_git(data_dir, "config", "user.name", "Drishti Local")
-            _run_git(data_dir, "config", "user.email", "drishti@local")
+            _run_git(data_dir, "config", "user.name", "Leadmark Local")
+            _run_git(data_dir, "config", "user.email", "leadmark@local")
             res = _run_git(data_dir, "commit", "-m", message)
         if res.returncode == 0:
             _LAST_COMMIT_TS[key] = time.time()

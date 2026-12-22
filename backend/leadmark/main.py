@@ -1,4 +1,4 @@
-"""FastAPI application for Drishti — Local Work Hub (Python 3.13)."""
+"""FastAPI application for Leadmark — Local Work Hub (Python 3.13)."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.config import load_config, update_config
-from app.services import store
-from app.services.git_service import (
+from leadmark.config import load_config, update_config
+from leadmark.services import store
+from leadmark.services.git_service import (
     commit_if_due,
     get_git_log,
     get_pending_count,
@@ -46,7 +46,7 @@ async def lifespan(_app: FastAPI):
         _STOP_EVENT.set()
 
 
-app = FastAPI(title="Drishti — Local Work Hub", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Leadmark — Local Work Hub", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -529,10 +529,12 @@ def put_rituals(body: RitualsUpdate) -> list[dict[str, Any]]:
 
 
 # ============================================================================
-# PRODUCTION STATIC SERVING (frontend/dist/)
+# PRODUCTION STATIC SERVING (bundled leadmark/static/ first, then frontend/dist/)
 # ============================================================================
 
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+_BUNDLED_STATIC = Path(__file__).resolve().parent / "static"
+_DEV_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+FRONTEND_DIST = _BUNDLED_STATIC if (_BUNDLED_STATIC / "index.html").exists() else _DEV_DIST
 if (FRONTEND_DIST / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
@@ -547,4 +549,4 @@ def serve_spa(full_path: str):
     index_file = FRONTEND_DIST / "index.html"
     if index_file.exists():
         return FileResponse(str(index_file))
-    return {"message": "Drishti backend running. Build frontend with: cd frontend && npm run build"}
+    return {"message": "Leadmark backend running. Build frontend with: cd frontend && npm run build"}

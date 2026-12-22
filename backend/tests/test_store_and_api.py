@@ -6,10 +6,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.services import store
-from app.services.file_io import atomic_write
-from app.services.git_service import get_git_log
+from leadmark.main import app
+from leadmark.services import store
+from leadmark.services.file_io import atomic_write
+from leadmark.services.git_service import get_git_log
 
 
 def test_atomic_write_normalizes_crlf_to_lf(tmp_path: Path) -> None:
@@ -123,7 +123,7 @@ def test_full_markdown_workflow_and_git_trail(tmp_path: Path) -> None:
     assert sum(1 for _ in archive_dir.rglob("*.md")) == seeded["created"]
 
     # Local Git stays instant (dirty, not committing per edit) until manual/scheduled commit
-    from app.services.git_service import get_pending_count, git_commit
+    from leadmark.services.git_service import get_pending_count, git_commit
 
     assert get_pending_count(data_dir) >= 1
     assert git_commit(data_dir, "Batch backup", force=True) is True
@@ -133,7 +133,7 @@ def test_full_markdown_workflow_and_git_trail(tmp_path: Path) -> None:
 
 
 def test_api_bootstrap_and_crud(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("DRISHTI_DATA_DIR", str(tmp_path / "api-data"))
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(tmp_path / "api-data"))
     client = TestClient(app)
 
     res = client.get("/api/health")
@@ -158,7 +158,7 @@ def test_api_bootstrap_and_crud(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_every_api_endpoint_round_trip(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("DRISHTI_DATA_DIR", str(tmp_path / "full-api-data"))
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(tmp_path / "full-api-data"))
     client = TestClient(app)
 
     # People CRUD + log + edit + parking lot + summary + AI bundle
@@ -307,7 +307,7 @@ def test_every_api_endpoint_round_trip(tmp_path: Path, monkeypatch) -> None:
 
 def test_task_reorder_backward_compatible_and_cross_quadrant(tmp_path: Path, monkeypatch) -> None:
     data_dir = tmp_path / "reorder-data"
-    monkeypatch.setenv("DRISHTI_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(data_dir))
     client = TestClient(app)
 
     # Create legacy task WITHOUT rank in YAML frontmatter

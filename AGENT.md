@@ -1,4 +1,4 @@
-# Drishti Work Hub — AI Agent Operating Manual (`AGENT.md`)
+# Leadmark Work Hub — AI Agent Operating Manual (`AGENT.md`)
 
 > **Purpose:** Strict file schemas, naming rules, safety invariants, and headless skill playbooks so any AI agent can safely create, edit, query, and archive data directly in Markdown — without breaking the UI or losing history.
 
@@ -7,7 +7,7 @@
 ## 1. Directory Layout
 
 ```text
-<data-dir>/                     # Local Git repository root (configured in drishti.properties)
+<data-dir>/                     # Local Git repository root (configured in leadmark.properties)
 ├── people/                     # Direct reports (1 rolling .md file per person)
 │   └── rahul-sharma.md
 ├── leads/                      # Stakeholders & leads (1 rolling .md file per lead)

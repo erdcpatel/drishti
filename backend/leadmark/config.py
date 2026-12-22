@@ -1,4 +1,4 @@
-"""Application configuration backed by drishti.properties (Mac & Windows safe)."""
+"""Application configuration backed by ~/.leadmark/leadmark.properties (backward compatible)."""
 
 from __future__ import annotations
 
@@ -6,13 +6,37 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.services.file_io import atomic_write
+from leadmark.services.file_io import atomic_write
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PROPERTIES_PATH = REPO_ROOT / "drishti.properties"
-DEFAULT_DATA_DIR = "~/drishti-data"
+USER_CONFIG_DIR = Path.home() / ".leadmark"
+DEFAULT_PROPERTIES_PATH = USER_CONFIG_DIR / "leadmark.properties"
+LEGACY_REPO_PROPERTIES = REPO_ROOT / "drishti.properties"
+LOCAL_REPO_PROPERTIES = REPO_ROOT / "leadmark.properties"
+
+DEFAULT_DATA_DIR = "~/leadmark-data"
+LEGACY_DATA_DIR = Path.home() / "drishti-data"
 DEFAULT_PORT = 9420
 DEFAULT_GIT_INTERVAL_MINUTES = 240  # 4 hours (0 = manual commits only)
+
+
+def _resolve_properties_path() -> Path:
+    """Prefer ~/.leadmark/leadmark.properties, falling back to repo-local properties if present."""
+    if DEFAULT_PROPERTIES_PATH.exists():
+        return DEFAULT_PROPERTIES_PATH
+    if LOCAL_REPO_PROPERTIES.exists():
+        return LOCAL_REPO_PROPERTIES
+    if LEGACY_REPO_PROPERTIES.exists():
+        return LEGACY_REPO_PROPERTIES
+    return DEFAULT_PROPERTIES_PATH
+
+
+def _default_data_dir_raw() -> str:
+    """Preserve existing ~/drishti-data automatically so renaming causes zero data loss."""
+    new_dir = Path(DEFAULT_DATA_DIR).expanduser()
+    if not new_dir.exists() and LEGACY_DATA_DIR.exists():
+        return "~/drishti-data"
+    return DEFAULT_DATA_DIR
 
 
 def _read_properties(path: Path) -> dict[str, str]:
@@ -29,10 +53,11 @@ def _read_properties(path: Path) -> dict[str, str]:
 
 
 def _write_properties(path: Path, props: dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
-        "# Drishti Local Configuration (macOS & Windows compatible)",
-        "# Edit here or from the Settings page inside Drishti.",
-        f"data_dir={props.get('data_dir', DEFAULT_DATA_DIR)}",
+        "# Leadmark Local Configuration (macOS & Windows compatible)",
+        "# Edit here or from the Settings page inside Leadmark.",
+        f"data_dir={props.get('data_dir', _default_data_dir_raw())}",
         f"jira_base_url={props.get('jira_base_url', '')}",
         f"git_commit_interval_minutes={props.get('git_commit_interval_minutes', str(DEFAULT_GIT_INTERVAL_MINUTES))}",
         "",
@@ -46,13 +71,17 @@ class AppConfig:
     data_dir: Path
     jira_base_url: str
     git_commit_interval_minutes: int = DEFAULT_GIT_INTERVAL_MINUTES
-    properties_path: Path = PROPERTIES_PATH
+    properties_path: Path = DEFAULT_PROPERTIES_PATH
 
 
 def load_config() -> AppConfig:
-    props = _read_properties(PROPERTIES_PATH)
-    env_dir = os.environ.get("DRISHTI_DATA_DIR", "").strip()
-    raw_dir = env_dir or props.get("data_dir", "").strip() or DEFAULT_DATA_DIR
+    props_path = _resolve_properties_path()
+    props = _read_properties(props_path)
+    env_dir = (
+        os.environ.get("LEADMARK_DATA_DIR", "").strip()
+        or os.environ.get("DRISHTI_DATA_DIR", "").strip()
+    )
+    raw_dir = env_dir or props.get("data_dir", "").strip() or _default_data_dir_raw()
     resolved_dir = Path(raw_dir).expanduser().resolve()
     jira_base_url = props.get("jira_base_url", "").strip()
     raw_interval = props.get("git_commit_interval_minutes", "").strip()
@@ -65,7 +94,7 @@ def load_config() -> AppConfig:
         data_dir=resolved_dir,
         jira_base_url=jira_base_url,
         git_commit_interval_minutes=interval,
-        properties_path=PROPERTIES_PATH,
+        properties_path=props_path,
     )
 
 
@@ -75,12 +104,13 @@ def update_config(
     jira_base_url: str | None = None,
     git_commit_interval_minutes: int | None = None,
 ) -> AppConfig:
-    props = _read_properties(PROPERTIES_PATH)
+    props_path = _resolve_properties_path()
+    props = _read_properties(props_path)
     if data_dir is not None and data_dir.strip():
         props["data_dir"] = data_dir.strip()
     if jira_base_url is not None:
         props["jira_base_url"] = jira_base_url.strip()
     if git_commit_interval_minutes is not None:
         props["git_commit_interval_minutes"] = str(max(0, int(git_commit_interval_minutes)))
-    _write_properties(PROPERTIES_PATH, props)
+    _write_properties(props_path, props)
     return load_config()

@@ -543,7 +543,7 @@ export function SettingsScreen({
       <div className={`rounded-xl border overflow-hidden ${theme.card}`}>
         <div className={`px-5 py-3.5 border-b flex items-center gap-2 ${theme.border}`}>
           <FolderOpen className="w-4 h-4 text-blue-500" />
-          <h2 className="text-sm font-semibold">Storage & Jira Link Config (drishti.properties)</h2>
+          <h2 className="text-sm font-semibold">Storage & Jira Link Config (leadmark.properties)</h2>
         </div>
         <div className="p-5 space-y-4 text-xs">
           <div className="space-y-1.5">
@@ -557,10 +557,10 @@ export function SettingsScreen({
                 value={draftDir}
                 onChange={(e) => setDraftDir(e.target.value)}
                 className={`flex-1 min-w-[260px] px-3 py-2 rounded-md border font-mono outline-none ${theme.input}`}
-                placeholder="~/drishti-data or C:\Users\You\drishti-data"
+                placeholder="~/leadmark-data or C:\Users\You\leadmark-data"
               />
               <button
-                onClick={() => onSaveDataDir(draftDir.trim() || '~/drishti-data')}
+                onClick={() => onSaveDataDir(draftDir.trim() || '~/leadmark-data')}
                 className={`px-4 py-2 rounded-md font-medium ${theme.btnPrimary}`}
               >
                 Save Path
@@ -595,7 +595,7 @@ export function SettingsScreen({
               isDark ? 'bg-zinc-950 border-zinc-800 text-zinc-300' : 'bg-zinc-50 border-zinc-200 text-zinc-700'
             }`}
           >
-            {`# drishti.properties\ndata_dir=${dataDir}\njira_base_url=${jiraBaseUrl}\ngit_commit_interval_minutes=${gitCommitIntervalMinutes}`}
+            {`# ~/.leadmark/leadmark.properties\ndata_dir=${dataDir}\njira_base_url=${jiraBaseUrl}\ngit_commit_interval_minutes=${gitCommitIntervalMinutes}`}
           </pre>
         </div>
       </div>
