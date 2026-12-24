@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from leadmark import __version__
 from leadmark.config import load_config, update_config
 from leadmark.services import store
 from leadmark.services.git_service import (
@@ -46,7 +47,7 @@ async def lifespan(_app: FastAPI):
         _STOP_EVENT.set()
 
 
-app = FastAPI(title="Leadmark — Local Work Hub", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Leadmark — Local Work Hub", version=__version__, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
