@@ -1,0 +1,96 @@
+name: Publish Python distributions
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify release tag
+        if: github.event_name == 'push'
+        env:
+          PYTHONPATH: backend
+        run: |
+          python -c 'import os; from leadmark import __version__; assert os.environ["GITHUB_REF_NAME"] == f"v{__version__}", f"Expected tag v{__version__}"'
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Bundle frontend into package
+        run: python scripts/bundle_assets.py
+      - name: Build and validate distributions
+        run: |
+          cmp LICENSE backend/LICENSE
+          python -m pip install build twine
+          python -m build backend --sdist --wheel --outdir dist
+          python -m twine check dist/*
+      - name: Smoke-test installed wheel
+        run: |
+          python -m venv /tmp/leadmark-package-smoke
+          wheel="$(find dist -maxdepth 1 -name 'leadmark-*.whl' -print -quit)"
+          test -n "$wheel"
+          /tmp/leadmark-package-smoke/bin/python -m pip install "$wheel" httpx
+          cd /tmp
+          /tmp/leadmark-package-smoke/bin/python "$GITHUB_WORKSPACE/scripts/smoke_test_package.py"
+      - name: Upload distributions
+        uses: actions/upload-artifact@v5
+        with:
+          name: python-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-testpypi:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/leadmark
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v6
+        with:
+          name: python-distributions
+          path: dist/
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  publish-pypi:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/leadmark
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v6
+        with:
+          name: python-distributions
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

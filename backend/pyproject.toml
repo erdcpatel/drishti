@@ -1,15 +1,26 @@
 [build-system]
-requires = ["setuptools>=69.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "leadmark"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Local-first Markdown + YAML + Git work hub for managers, leads, and AI agents"
-readme = { file = "README.md", content-type = "text/markdown" }
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 authors = [{ name = "erdcpatel" }]
 keywords = ["markdown", "productivity", "management", "eisenhower", "tasks", "local-first", "git"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business",
+    "Topic :: Utilities",
+]
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.34.0",
@@ -27,7 +38,13 @@ dev = [
 leadmark = "leadmark.cli:main"
 
 [project.urls]
+Homepage = "https://github.com/erdcpatel/leadmark"
+Documentation = "https://github.com/erdcpatel/leadmark#readme"
 Repository = "https://github.com/erdcpatel/leadmark"
+Issues = "https://github.com/erdcpatel/leadmark/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "leadmark.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["."]
