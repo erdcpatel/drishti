@@ -1119,6 +1119,77 @@ def update_meeting_parking_lot(data_dir: Path, slug: str, items: list[str]) -> d
     return _deserialize_meeting(path)
 
 
+_TRAILING_MENTION_RE = re.compile(r"\s+@([\w-]+)\s*$")
+
+
+def _resolve_assignee_mention(data_dir: Path, raw_text: str) -> tuple[str, str]:
+    """Extract optional trailing @owner from action text and match against people/*.md."""
+    cleaned = raw_text.strip()
+    m = _TRAILING_MENTION_RE.search(cleaned)
+    if not m:
+        return cleaned, "me"
+    mention = m.group(1).strip().lower()
+    title = cleaned[: m.start()].strip() or cleaned
+    if mention == "me":
+        return title, "me"
+    for person in list_people(data_dir):
+        slug = person["slug"].lower()
+        first = person["name"].split()[0].lower() if person["name"].split() else ""
+        if mention == slug or (first and mention == first):
+            return title, person["slug"]
+    return title, "me"
+
+
+def create_task_from_meeting_action(
+    data_dir: Path,
+    slug: str,
+    log_index: int,
+    action_index: int,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Create a task from an unlinked meeting action item and write T-XXX back into the log."""
+    path = data_dir / "meetings" / f"{slug}.md"
+    if not path.exists():
+        raise FileNotFoundError(f"Meeting {slug} not found")
+    meeting = _deserialize_meeting(path)
+    if log_index < 0 or log_index >= len(meeting["logs"]):
+        raise IndexError(f"Meeting log index {log_index} out of range")
+    log = meeting["logs"][log_index]
+    actions = log.get("actionItems", [])
+    if action_index < 0 or action_index >= len(actions):
+        raise IndexError(f"Action item index {action_index} out of range")
+
+    action = actions[action_index]
+    existing_id = (action.get("taskId") or "").strip().upper()
+    if existing_id:
+        existing_path = _find_task_file(data_dir, existing_id)
+        if existing_path:
+            return meeting, _deserialize_task(existing_path)
+
+    clean_title, assignee = _resolve_assignee_mention(data_dir, action.get("text", ""))
+    task = create_task(
+        data_dir,
+        {
+            "title": clean_title,
+            "assignee": assignee,
+            "urgent": False,
+            "important": True,
+            "myDay": False,
+            "type": "dev_work" if assignee != "me" else "management",
+            "source": f"meetings/{slug}.md",
+            "details": f"Created from {meeting['title']} ({log['date']}).",
+        },
+    )
+
+    action["taskId"] = task["id"]
+    action["text"] = clean_title
+    action["owner"] = assignee
+
+    meta, body = _serialize_meeting(meeting)
+    write_markdown(path, meta, body)
+    git_commit(data_dir, f"Link {task['id']} in meeting: {slug}")
+    return _deserialize_meeting(path), task
+
+
 # ============================================================================
 # IDEAS (INNOVATION HUB)
 # ============================================================================

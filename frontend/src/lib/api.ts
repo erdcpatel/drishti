@@ -142,6 +142,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ items })
     }),
+  createTaskFromMeetingAction: (slug: string, logIndex: number, actionIndex: number) =>
+    request<{ meeting: Meeting; task: Task }>(
+      `/api/meetings/${encodeURIComponent(slug)}/logs/${logIndex}/actions/${actionIndex}/create-task`,
+      { method: 'POST' }
+    ),
 
   saveRituals: (rituals: Ritual[]) =>
     request<Ritual[]>('/api/rituals', { method: 'PUT', body: JSON.stringify({ rituals }) })

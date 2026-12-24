@@ -362,3 +362,52 @@ Old format.
     assert by_id2["T-001"]["rank"] == 3
 
 
+def test_create_task_from_meeting_action_is_idempotent(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "meeting-action-data"
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(data_dir))
+    client = TestClient(app)
+
+    client.post("/api/people", json={"name": "Amit Verma", "role": "SWE"})
+    client.post("/api/meetings", json={"title": "Weekly Team Sync", "cadence": "Tue 11 AM"})
+    client.post(
+        "/api/meetings/weekly-team-sync/logs",
+        json={
+            "index": None,
+            "entry": {
+                "date": "2026-12-24",
+                "updates": "Sprint check-in",
+                "concerns": "",
+                "decisions": "",
+                "actionItems": [
+                    {"taskId": "", "text": "Audit noisy alerts @amit", "owner": "me"},
+                    {"taskId": "", "text": "Draft Q1 goals", "owner": "me"},
+                ],
+            },
+        },
+    )
+
+    res1 = client.post("/api/meetings/weekly-team-sync/logs/0/actions/0/create-task")
+    assert res1.status_code == 200
+    body1 = res1.json()
+    task = body1["task"]
+    assert task["title"] == "Audit noisy alerts"
+    assert task["assignee"] == "amit-verma"
+    assert task["type"] == "dev_work"
+    assert task["source"] == "meetings/weekly-team-sync.md"
+    assert body1["meeting"]["logs"][0]["actionItems"][0]["taskId"] == task["id"]
+
+    # Calling a second time must be idempotent (no duplicate task)
+    res2 = client.post("/api/meetings/weekly-team-sync/logs/0/actions/0/create-task")
+    assert res2.status_code == 200
+    assert res2.json()["task"]["id"] == task["id"]
+    assert len(client.get("/api/tasks").json()) == 1
+
+    # Action without @mention defaults to "me" and "management"
+    res3 = client.post("/api/meetings/weekly-team-sync/logs/0/actions/1/create-task")
+    assert res3.status_code == 200
+    assert res3.json()["task"]["assignee"] == "me"
+    assert res3.json()["task"]["type"] == "management"
+    assert len(client.get("/api/tasks").json()) == 2
+
+
+

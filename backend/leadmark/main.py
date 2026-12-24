@@ -514,6 +514,17 @@ def put_meeting_parking_lot(slug: str, body: ListUpdate) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.post("/api/meetings/{slug}/logs/{log_index}/actions/{action_index}/create-task")
+def post_meeting_action_create_task(slug: str, log_index: int, action_index: int) -> dict[str, Any]:
+    try:
+        meeting, task = store.create_task_from_meeting_action(
+            _current_data_dir(), slug, log_index, action_index
+        )
+        return {"meeting": meeting, "task": task}
+    except (FileNotFoundError, IndexError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 # ============================================================================
 # RITUALS
 # ============================================================================

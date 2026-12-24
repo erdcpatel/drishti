@@ -747,6 +747,21 @@ export default function App() {
     recordChange('Removed meeting Parking Lot item', `Update ${meetingSlug} parking lot`);
   };
 
+  const handleCreateTaskFromMeetingAction = async (
+    meetingSlug: string,
+    logIndex: number,
+    actionIndex: number
+  ) => {
+    try {
+      const { meeting, task } = await api.createTaskFromMeetingAction(meetingSlug, logIndex, actionIndex);
+      setMeetings((prev) => prev.map((m) => (m.slug === meetingSlug ? meeting : m)));
+      setTasks((prev) => (prev.some((t) => t.id === task.id) ? prev : [task, ...prev]));
+      recordChange(`Created ${task.id} from ${meeting.title}`, `Create ${task.id} from ${meetingSlug}`);
+    } catch (err) {
+      recordChange(`Create task failed: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  };
+
   const handleAddPerson = async (name: string, role: string) => {
     const created = await api.createPerson(name, role);
     setPeople((prev) => [...prev, created]);
@@ -1139,6 +1154,7 @@ export default function App() {
                   onRemoveParkingLot={handleRemoveMeetingParkingLot}
                   people={people}
                   onOpenTask={setEditingTaskId}
+                  onCreateTaskFromAction={handleCreateTaskFromMeetingAction}
                   onSaveLog={handleSaveMeetingLog}
                 />
               )}
@@ -3008,6 +3024,7 @@ function MeetingsScreen({
   onRemoveParkingLot,
   people,
   onOpenTask,
+  onCreateTaskFromAction,
   onSaveLog
 }: {
   theme: ThemeClasses;
@@ -3020,6 +3037,7 @@ function MeetingsScreen({
   onRemoveParkingLot: (meetingSlug: string, index: number) => void;
   people: Person[];
   onOpenTask: (taskId: string) => void;
+  onCreateTaskFromAction: (meetingSlug: string, logIndex: number, actionIndex: number) => Promise<void>;
   onSaveLog: (
     slug: string,
     index: number | null,
@@ -3027,6 +3045,7 @@ function MeetingsScreen({
   ) => void;
 }) {
   const [editingIndex, setEditingIndex] = useState<number | 'new' | null>(null);
+  const [creatingKey, setCreatingKey] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const [editorFull, setEditorFull] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
@@ -3409,8 +3428,29 @@ function MeetingsScreen({
                             <span className={`text-[11px] ${theme.muted}`}>@{getAssigneeName(act.owner, people)}</span>
                           </button>
                         ) : (
-                          <div key={idx} className={`px-3 py-1.5 rounded-md ${theme.subtleBg} ${theme.muted}`}>
-                            ☐ {act.text}
+                          <div
+                            key={idx}
+                            className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-md ${theme.subtleBg} ${theme.muted}`}
+                          >
+                            <span className="min-w-0 truncate">☐ {act.text}</span>
+                            <button
+                              type="button"
+                              disabled={creatingKey === `${i}-${idx}`}
+                              onClick={async () => {
+                                const key = `${i}-${idx}`;
+                                setCreatingKey(key);
+                                try {
+                                  await onCreateTaskFromAction(selectedMeeting.slug, i, idx);
+                                } finally {
+                                  setCreatingKey((prev) => (prev === key ? null : prev));
+                                }
+                              }}
+                              className={`shrink-0 px-2 py-0.5 rounded border text-[11px] font-medium transition-colors ${theme.btnOutline} ${
+                                creatingKey === `${i}-${idx}` ? 'opacity-50 cursor-wait' : ''
+                              }`}
+                            >
+                              {creatingKey === `${i}-${idx}` ? 'Creating...' : '+ Create Task'}
+                            </button>
                           </div>
                         )
                       )}
