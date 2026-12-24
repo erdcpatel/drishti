@@ -38,9 +38,21 @@ git_commit_interval_minutes=240
 
 ## Quick Start (macOS & Windows)
 
-### Option 1: Install from PyPI (once published)
+### Option 1: Install from PyPI (after the first release)
+
+Once the first PyPI release is available, install the command-line app with `pipx` (Python 3.13+):
+
 ```bash
 pipx install leadmark
+leadmark
+```
+
+Leadmark opens the local web app at **http://127.0.0.1:9420**. The PyPI package includes the pre-built UI, so clients do not need Node.js. Update with `pipx upgrade leadmark`.
+
+To install into an existing virtual environment instead:
+
+```bash
+python -m pip install leadmark
 leadmark
 ```
 
@@ -101,14 +113,20 @@ python -m pytest -v
 
 ## Building the PyPI Package
 
-Copy the pre-built UI into the Python package so the wheel is completely self-contained:
+From the repository root, build the frontend and bundle it into the Python package before creating the wheel and source distribution:
 
 ```bash
-rm -rf backend/leadmark/static
-cp -r frontend/dist backend/leadmark/static
-cd backend
-python -m build
+python -m pip install build twine
+cd frontend
+npm ci
+npm run build
+cd ..
+python scripts/bundle_assets.py
+python -m build backend --sdist --wheel --outdir dist
+python -m twine check dist/*
 ```
+
+The automated build and publishing steps are documented in [`RELEASING.md`](RELEASING.md).
 
 ---
 
