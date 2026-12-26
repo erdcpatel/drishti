@@ -113,8 +113,10 @@ def _parse_labeled_fields(block: str) -> tuple[dict[str, str], list[str]]:
             if m_act and m_act.group(1).strip():
                 actions.append(m_act.group(1).strip())
         elif current_key is not None:
+            # Strip the 2-space indent written by _format_multiline_field so repeated saves never drift.
+            dedented = raw[2:] if raw.startswith("  ") else raw
             prev = fields.get(current_key, "")
-            fields[current_key] = f"{prev}\n{raw}".strip() if prev else stripped
+            fields[current_key] = f"{prev}\n{dedented}".strip() if prev else stripped
 
     return fields, actions
 
