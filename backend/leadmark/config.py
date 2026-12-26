@@ -12,10 +12,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 USER_CONFIG_DIR = Path.home() / ".leadmark"
 DEFAULT_PROPERTIES_PATH = USER_CONFIG_DIR / "leadmark.properties"
 LOCAL_REPO_PROPERTIES = REPO_ROOT / "leadmark.properties"
+DEMO_DATA_DIR = USER_CONFIG_DIR / "demo"
 
 DEFAULT_DATA_DIR = "~/leadmark-data"
+DEFAULT_DEMO_JIRA_URL = "https://demo-company.atlassian.net/browse/"
 DEFAULT_PORT = 9420
 DEFAULT_GIT_INTERVAL_MINUTES = 240  # 4 hours (0 = manual commits only)
+
+
+def is_demo_mode() -> bool:
+    return os.environ.get("LEADMARK_DEMO", "").strip().lower() in ("1", "true", "yes")
 
 
 def _resolve_properties_path() -> Path:
@@ -60,9 +66,22 @@ class AppConfig:
     jira_base_url: str
     git_commit_interval_minutes: int = DEFAULT_GIT_INTERVAL_MINUTES
     properties_path: Path = DEFAULT_PROPERTIES_PATH
+    demo_mode: bool = False
 
 
 def load_config() -> AppConfig:
+    if is_demo_mode():
+        env_demo_dir = os.environ.get("LEADMARK_DEMO_DIR", "").strip()
+        demo_dir = Path(env_demo_dir).expanduser().resolve() if env_demo_dir else DEMO_DATA_DIR.resolve()
+        raw_demo_dir = env_demo_dir or str(DEMO_DATA_DIR)
+        return AppConfig(
+            data_dir_raw=raw_demo_dir,
+            data_dir=demo_dir,
+            jira_base_url=DEFAULT_DEMO_JIRA_URL,
+            git_commit_interval_minutes=DEFAULT_GIT_INTERVAL_MINUTES,
+            properties_path=DEFAULT_PROPERTIES_PATH,
+            demo_mode=True,
+        )
     props_path = _resolve_properties_path()
     props = _read_properties(props_path)
     env_dir = os.environ.get("LEADMARK_DATA_DIR", "").strip()
@@ -80,6 +99,7 @@ def load_config() -> AppConfig:
         jira_base_url=jira_base_url,
         git_commit_interval_minutes=interval,
         properties_path=props_path,
+        demo_mode=False,
     )
 
 
@@ -89,6 +109,9 @@ def update_config(
     jira_base_url: str | None = None,
     git_commit_interval_minutes: int | None = None,
 ) -> AppConfig:
+    if is_demo_mode():
+        # Never overwrite the user's real leadmark.properties while exploring demo mode.
+        return load_config()
     props_path = _resolve_properties_path()
     props = _read_properties(props_path)
     if data_dir is not None and data_dir.strip():

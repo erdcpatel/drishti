@@ -60,6 +60,8 @@ export default function App() {
   const [rituals, setRituals] = useState<Ritual[]>([]);
 
   // Settings & Local Git State
+  const [demoMode, setDemoMode] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
   const [dataDir, setDataDir] = useState('~/leadmark-data');
   const [jiraBaseUrl, setJiraBaseUrl] = useState('');
   const [gitCommitIntervalMinutes, setGitCommitIntervalMinutes] = useState(240);
@@ -103,6 +105,7 @@ export default function App() {
     try {
       const data = await api.bootstrap();
       setToday(data.today);
+      setDemoMode(Boolean(data.demoMode ?? data.settings.demoMode));
       setDataDir(data.settings.dataDir);
       setJiraBaseUrl(data.settings.jiraBaseUrl);
       setGitCommitIntervalMinutes(data.settings.gitCommitIntervalMinutes ?? 240);
@@ -145,6 +148,7 @@ export default function App() {
       .then((data) => {
         if (!active) return;
         setToday(data.today);
+        setDemoMode(Boolean(data.demoMode ?? data.settings.demoMode));
         setDataDir(data.settings.dataDir);
         setJiraBaseUrl(data.settings.jiraBaseUrl);
         setGitCommitIntervalMinutes(data.settings.gitCommitIntervalMinutes ?? 240);
@@ -221,6 +225,19 @@ export default function App() {
       showToast(minutes === 0 ? 'Git commits set to manual only' : `Git auto-commit set to every ${minutes}m`, 3000);
     } catch (err) {
       showToast(`Failed to save interval: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    setResettingDemo(true);
+    try {
+      const res = await api.resetDemo();
+      await refreshAll(true);
+      showToast(`Demo reset (${res.created} sample files restored)`, 3000);
+    } catch (err) {
+      showToast(`Failed to reset demo: ${err instanceof Error ? err.message : 'error'}`);
+    } finally {
+      setResettingDemo(false);
     }
   };
 
@@ -1133,6 +1150,28 @@ export default function App() {
 
           <main className="flex-1 overflow-y-auto p-4">
             <div className="w-full space-y-3">
+              {demoMode && (
+                <div className={`px-4 py-2 rounded-lg border text-xs flex items-center justify-between gap-3 ${
+                  isDark
+                    ? 'bg-amber-950/40 border-amber-800/80 text-amber-200'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}>
+                  <span>
+                    <strong>Demo Mode</strong> — exploring sample data in an isolated sandbox. Changes won&apos;t affect your real workspace.
+                  </span>
+                  <button
+                    onClick={() => void handleResetDemo()}
+                    disabled={resettingDemo}
+                    className={`px-2.5 py-1 rounded border text-[11px] font-medium shrink-0 transition-colors disabled:opacity-60 ${
+                      isDark
+                        ? 'border-amber-700 hover:bg-amber-900/50 text-amber-100'
+                        : 'border-amber-300 hover:bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {resettingDemo ? 'Resetting...' : 'Reset Demo'}
+                  </button>
+                </div>
+              )}
               {backendError && (
                 <div className={`px-4 py-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
                   isDark ? 'bg-rose-950/50 border-rose-900 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'

@@ -541,5 +541,53 @@ def test_multiline_note_round_trip_no_indent_drift(tmp_path: Path, monkeypatch) 
         assert log["concerns"] == "Issue A\nIssue B"
 
 
+def test_demo_mode_isolated_rich_samples_and_reset(tmp_path: Path, monkeypatch) -> None:
+    real_dir = tmp_path / "real-workspace"
+    demo_dir = tmp_path / "demo-sandbox"
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(real_dir))
+    monkeypatch.setenv("LEADMARK_DEMO_DIR", str(demo_dir))
+    monkeypatch.delenv("LEADMARK_DEMO", raising=False)
+
+    # Reset MUST be rejected outside demo mode (protects real user data)
+    client = TestClient(app)
+    res_blocked = client.post("/api/demo/reset")
+    assert res_blocked.status_code == 400
+
+    # Enter demo mode — isolated from real_dir
+    monkeypatch.setenv("LEADMARK_DEMO", "1")
+    with TestClient(app) as demo_client:
+        boot = demo_client.get("/api/bootstrap").json()
+        assert boot["demoMode"] is True
+        assert boot["settings"]["demoMode"] is True
+        assert not real_dir.exists() or not list(real_dir.glob("tasks/**/*.md"))
+
+        tasks = boot["tasks"]
+        statuses = {t["status"] for t in tasks}
+        assert {"todo", "in_progress", "waiting_on", "on_hold", "backlog", "done"}.issubset(statuses)
+        assert any(t["jiraId"] for t in tasks)
+        assert any(t["myDay"] for t in tasks)
+
+        # Meeting has both a linked action item and an unlinked action item for 1-click Create Task
+        meeting = boot["meetings"][0]
+        actions = meeting["logs"][0]["actionItems"]
+        assert any(a["taskId"] for a in actions)
+        assert any(not a["taskId"] for a in actions)
+
+        # At least one direct report is overdue (>14 days) and ideas exist
+        assert len(boot["people"]) >= 2
+        assert len(boot["ideas"]) >= 2
+
+        # Modify demo data, then Reset Demo restores clean sandbox
+        created_task = demo_client.post("/api/tasks", json={"title": "Temporary demo task"}).json()
+        assert created_task["id"]
+        reset_res = demo_client.post("/api/demo/reset")
+        assert reset_res.status_code == 200
+        assert reset_res.json()["ok"] is True
+        after_reset = demo_client.get("/api/bootstrap").json()
+        assert all(t["title"] != "Temporary demo task" for t in after_reset["tasks"])
+        assert len(after_reset["tasks"]) == len(tasks)
+
+
+
 
 

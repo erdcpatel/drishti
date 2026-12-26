@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1494,9 +1494,13 @@ def cleanup_sample_to_archive(data_dir: Path) -> dict[str, Any]:
 
 
 def seed_sample_data(data_dir: Path) -> dict[str, int]:
-    """Seed realistic sample data (tagged sample: true) for learning."""
+    """Seed realistic sample data (tagged sample: true) covering every Leadmark feature."""
     ensure_workspace(data_dir)
     created = 0
+    base_today = date.today()
+
+    def _rel(days_offset: int) -> str:
+        return (base_today + timedelta(days=days_offset)).isoformat()
 
     def _write_if_missing(rel: str, meta: dict[str, Any], body: str) -> None:
         nonlocal created
@@ -1505,36 +1509,38 @@ def seed_sample_data(data_dir: Path) -> dict[str, int]:
             write_markdown(target, {**meta, "sample": True}, body)
             created += 1
 
+    # Direct reports (one recent, one overdue >14 days to showcase Needs Attention)
     _write_if_missing(
         "people/rahul-sharma.md",
-        {"name": "Rahul Sharma", "role": "Senior Software Engineer", "type": "direct_report", "last_met": "2026-12-15", "status": "active"},
-        """## Review & Growth Summary
-- [2026-12-12] [IMPACT] Led zero-downtime migration of billing webhooks ahead of schedule.
-- [2026-12-15] [COACHING] Share architecture trade-offs earlier in weekly syncs.
-- [2026-12-15] [CONCERN] QA environment flakiness is slowing down batch retry sign-off.
+        {"name": "Rahul Sharma", "role": "Senior Software Engineer", "type": "direct_report", "last_met": _rel(-4), "status": "active"},
+        f"""## Review & Growth Summary
+- [{_rel(-7)}] [IMPACT] Led zero-downtime migration of billing webhooks ahead of schedule (Ref: T-009).
+- [{_rel(-4)}] [COACHING] Share architecture trade-offs earlier in weekly syncs.
+- [{_rel(-4)}] [CONCERN] QA environment flakiness is slowing down batch retry sign-off.
 
 ## Parking Lot (Next 1-on-1)
 - Discuss Q1 ownership of Kafka consumer migration
+- Review staging flakiness root-cause notes
 
 ---
 
 ## 1-on-1 Log
 
-### 2026-12-15
+### {_rel(-4)}
 * **Working On & Approach:** Batch job retry logic; cleanly separated idempotency checks.
 * **Inputs / Coaching Given:** [COACHING] Share design trade-offs earlier in team syncs.
 * **Feedback Requested:** Asked for feedback on PR review tone and clarity.
 * **Concerns Raised:** [CONCERN] Flaky QA environment delaying verification.
 * **Action Items:**
-  * Follow up with QA lead on staging stability (Ref: T-015)""",
+  * Follow up with QA lead on staging stability (Ref: T-017)""",
     )
 
     _write_if_missing(
         "people/priya-nair.md",
-        {"name": "Priya Nair", "role": "Software Engineer II", "type": "direct_report", "last_met": "2026-12-11", "status": "active"},
-        """## Review & Growth Summary
-- [2026-12-11] [IMPACT] Reduced dashboard p95 query latency from 1.4s to 280ms.
-- [2026-12-11] [COACHING] Practice pushing back on mid-sprint scope creep using data.
+        {"name": "Priya Nair", "role": "Software Engineer II", "type": "direct_report", "last_met": _rel(-19), "status": "active"},
+        f"""## Review & Growth Summary
+- [{_rel(-19)}] [IMPACT] Reduced dashboard p95 query latency from 1.4s to 280ms.
+- [{_rel(-19)}] [COACHING] Practice pushing back on mid-sprint scope creep using data.
 
 ## Parking Lot (Next 1-on-1)
 - Align on API contract doc with Product Lead
@@ -1543,7 +1549,7 @@ def seed_sample_data(data_dir: Path) -> dict[str, int]:
 
 ## 1-on-1 Log
 
-### 2026-12-11
+### {_rel(-19)}
 * **Working On & Approach:** Analytics query optimization and caching layer.
 * **Inputs / Coaching Given:** [IMPACT] Cut p95 latency by 80%.
 * **Feedback Requested:** Asked if sprint estimates are realistic.
@@ -1552,12 +1558,13 @@ def seed_sample_data(data_dir: Path) -> dict[str, int]:
   * Set up API contract freeze sync (Ref: T-016)""",
     )
 
+    # Stakeholder / Lead (active expectations, [DECISION] tag, parking lot)
     _write_if_missing(
         "leads/vikram-mehta.md",
-        {"name": "Vikram Mehta", "role": "Director of Engineering", "type": "lead", "last_met": "2026-12-17", "status": "active"},
-        """## Active Expectations & Commitments
-- [ ] Deliver Q1 Reliability & Tech Debt Proposal (Target: 2026-12-23)
-- [x] Zero-downtime billing webhook cutover (Target: 2026-12-12)
+        {"name": "Vikram Mehta", "role": "Director of Engineering", "type": "lead", "last_met": _rel(-2), "status": "active"},
+        f"""## Active Expectations & Commitments
+- [ ] Deliver Q1 Reliability & Tech Debt Proposal (Target: {_rel(5)})
+- [x] Zero-downtime billing webhook cutover (Target: {_rel(-7)})
 
 ## Parking Lot (Next Sync)
 - Escalate QA environment flakiness impacting sprint velocity
@@ -1566,7 +1573,7 @@ def seed_sample_data(data_dir: Path) -> dict[str, int]:
 
 ## Sync Log
 
-### 2026-12-17
+### {_rel(-2)}
 * **Expectations / Inputs Received:** Wants tighter focus on reliability SLOs in Q1.
 * **Content Covered:** Walked through batch retry refactor and sprint health.
 * **Decisions Made:** [DECISION] Defer legacy v1 API deprecation to Q2.
@@ -1574,24 +1581,28 @@ def seed_sample_data(data_dir: Path) -> dict[str, int]:
   * Reply to Q1 timeline email (Ref: T-012)""",
     )
 
+    # Recurring team meeting (1 linked action item + 1 unlinked action item for 1-click Create Task)
     _write_if_missing(
         "meetings/weekly-team-sync.md",
-        {"title": "Weekly Team Sync", "cadence": "Every Tuesday · 11:00 AM", "last_met": "2026-12-16"},
-        """## Parking Lot (Next Meeting)
+        {"title": "Weekly Team Sync", "cadence": "Every Tuesday · 11:00 AM", "last_met": _rel(-3)},
+        f"""## Parking Lot (Next Meeting)
 - Finalize holiday on-call rotation
+- Confirm nightly integration test alerts channel
 
 ---
 
 ## Meeting Log
 
-### 2026-12-16
+### {_rel(-3)}
 * **Key Updates:** Batch retry logic entering QA; reporting p95 latency dropped to 280ms.
 * **Blockers / Concerns:** [CONCERN] CI build times crossed 24 minutes.
 * **Decisions:** [DECISION] Split slow integration tests into nightly pipeline.
 * **Action Items:**
-  * T-014: Optimize retry logic for batch jobs @rahul-sharma""",
+  * T-014: Optimize retry logic for batch jobs @rahul-sharma
+  * Audit staging flakiness metrics and share top 3 causes @rahul-sharma""",
     )
 
+    # Innovation Ideas (ready to Promote to Task and Credit in Review)
     _write_if_missing(
         "ideas/IDEA-001-auto-quarantine-flaky-tests.md",
         {
@@ -1604,19 +1615,45 @@ def seed_sample_data(data_dir: Path) -> dict[str, int]:
             "source": "meetings/weekly-team-sync.md",
             "linked_task_id": None,
             "credited": False,
-            "created": "2026-12-16",
-            "updated": "2026-12-18",
+            "created": _rel(-6),
+            "updated": _rel(-2),
         },
-        """## Problem / Opportunity
+        f"""## Problem / Opportunity
 Flaky integration tests fail ~18% of PR builds and waste ~30 minutes per re-run.
 
 ## Proposed Solution
 Auto-quarantine tests failing twice on identical commits and post a weekly report.
 
 ## Notes & Updates
-- 2026-12-18: Status -> `exploring`""",
+- {_rel(-2)}: Status -> `exploring`""",
     )
 
+    _write_if_missing(
+        "ideas/IDEA-002-pr-risk-checklist-bot.md",
+        {
+            "id": "IDEA-002",
+            "title": "Lightweight PR risk checklist for billing services",
+            "proposed_by": "rahul-sharma",
+            "status": "proposed",
+            "category": "process",
+            "impact": "medium",
+            "source": "people/rahul-sharma.md",
+            "linked_task_id": None,
+            "credited": False,
+            "created": _rel(-3),
+            "updated": _rel(-3),
+        },
+        f"""## Problem / Opportunity
+Recent hotfixes missed rollback notes on database migrations touching billing tables.
+
+## Proposed Solution
+Add a 4-line PR template checklist for migrations, retries, and observability alerts.
+
+## Notes & Updates
+- {_rel(-3)}: Proposed during 1-on-1 with Rahul Sharma.""",
+    )
+
+    # Q1: Overdue Email Reply (My Day)
     _write_if_missing(
         "tasks/active/T-012-reply-to-vikram-q1-timeline.md",
         {
@@ -1628,24 +1665,26 @@ Auto-quarantine tests failing twice on identical commits and post a weekly repor
             "important": True,
             "my_day": True,
             "type": "email_reply",
-            "due_date": "2026-12-17",
+            "rank": 1,
+            "due_date": _rel(-2),
             "jira_id": None,
             "source": "leads/vikram-mehta.md",
-            "created": "2026-12-17",
-            "updated": "2026-12-18",
+            "created": _rel(-5),
+            "updated": _rel(-2),
             "completed": None,
         },
-        """## Details & Notes
+        f"""## Details & Notes
 Confirm we can hit 99.95% SLO target in Q1 if legacy migration moves to Q2.
 
 ## Completion Feedback
 <!-- Filled when marking status: done -->
 
 ## Update History
-- 2026-12-18: Flagged as Email Reply and pinned to My Day.
-- 2026-12-17: Created from Vikram Mehta sync.""",
+- {_rel(-2)}: Flagged as Email Reply and pinned to My Day.
+- {_rel(-5)}: Created from Vikram Mehta sync.""",
     )
 
+    # Q1: Active Dev Work with Jira link & progress comments (My Day)
     _write_if_missing(
         "tasks/active/T-014-optimize-retry-logic.md",
         {
@@ -1657,22 +1696,234 @@ Confirm we can hit 99.95% SLO target in Q1 if legacy migration moves to Q2.
             "important": True,
             "my_day": True,
             "type": "dev_work",
-            "due_date": "2026-12-20",
+            "rank": 2,
+            "due_date": _rel(3),
             "jira_id": "PLAT-412",
             "source": "people/rahul-sharma.md",
-            "created": "2026-12-10",
-            "updated": "2026-12-15",
+            "created": _rel(-9),
+            "updated": _rel(-1),
             "completed": None,
         },
-        """## Details & Notes
+        f"""## Details & Notes
 Handle partial batch failures with exponential backoff and dead-letter queue logging.
 
 ## Completion Feedback
 <!-- Filled when marking status: done -->
 
 ## Update History
-- 2026-12-15: Status -> in_progress | Idempotency checks merged.
-- 2026-12-10: Created and assigned to rahul-sharma.""",
+- {_rel(-1)}: Backoff unit tests green; staging soak test running overnight.
+- {_rel(-4)}: Status -> in_progress | Idempotency checks merged.
+- {_rel(-9)}: Created and assigned to rahul-sharma.""",
+    )
+
+    # Q2: Strategic / Schedule tasks (2 items to try drag-and-drop rank reorder)
+    _write_if_missing(
+        "tasks/active/T-015-draft-q1-reliability-proposal.md",
+        {
+            "id": "T-015",
+            "title": "Draft Q1 reliability & SLO proposal",
+            "assignee": "me",
+            "status": "todo",
+            "urgent": False,
+            "important": True,
+            "my_day": True,
+            "type": "management",
+            "rank": 1,
+            "due_date": _rel(5),
+            "jira_id": "ENG-108",
+            "source": "leads/vikram-mehta.md",
+            "created": _rel(-3),
+            "updated": _rel(-2),
+            "completed": None,
+        },
+        f"""## Details & Notes
+Outline Q1 uptime targets, alert fatigue cleanup, and nightly integration test split.
+
+## Completion Feedback
+<!-- Filled when marking status: done -->
+
+## Update History
+- {_rel(-2)}: Linked to Vikram's Q1 expectation target.
+- {_rel(-3)}: Created as Q2 priority.""",
+    )
+
+    _write_if_missing(
+        "tasks/active/T-016-api-contract-freeze-sync.md",
+        {
+            "id": "T-016",
+            "title": "Schedule API contract freeze sync with Mobile team",
+            "assignee": "priya-nair",
+            "status": "waiting_on",
+            "urgent": False,
+            "important": True,
+            "my_day": False,
+            "type": "management",
+            "rank": 2,
+            "due_date": _rel(4),
+            "jira_id": None,
+            "source": "people/priya-nair.md",
+            "created": _rel(-6),
+            "updated": _rel(-2),
+            "completed": None,
+        },
+        f"""## Details & Notes
+Agree on versioning and deprecation window before Mobile changes payload fields.
+
+## Completion Feedback
+<!-- Filled when marking status: done -->
+
+## Update History
+- {_rel(-2)}: Status -> waiting_on | Waiting for Mobile lead to pick a slot.
+- {_rel(-6)}: Created from Priya Nair 1-on-1.""",
+    )
+
+    # Q3: Delegate / On Hold (showcases On Hold filter & progress comment)
+    _write_if_missing(
+        "tasks/active/T-017-follow-up-qa-staging-stability.md",
+        {
+            "id": "T-017",
+            "title": "Follow up with QA lead on staging environment stability",
+            "assignee": "rahul-sharma",
+            "status": "on_hold",
+            "urgent": True,
+            "important": False,
+            "my_day": False,
+            "type": "dev_work",
+            "rank": 1,
+            "due_date": _rel(2),
+            "jira_id": "INFRA-219",
+            "source": "people/rahul-sharma.md",
+            "created": _rel(-4),
+            "updated": _rel(-1),
+            "completed": None,
+        },
+        f"""## Details & Notes
+Staging cluster restarts intermittently during peak integration runs.
+
+## Completion Feedback
+<!-- Filled when marking status: done -->
+
+## Update History
+- {_rel(-1)}: [ON HOLD] Blocked on infra ticket INFRA-219 for runner memory bump.
+- {_rel(-4)}: Created from Rahul Sharma 1-on-1.""",
+    )
+
+    _write_if_missing(
+        "tasks/active/T-018-confirm-holiday-oncall-swap.md",
+        {
+            "id": "T-018",
+            "title": "Confirm holiday on-call swap email",
+            "assignee": "me",
+            "status": "todo",
+            "urgent": True,
+            "important": False,
+            "my_day": False,
+            "type": "email_reply",
+            "rank": 2,
+            "due_date": _rel(6),
+            "jira_id": None,
+            "source": "meetings/weekly-team-sync.md",
+            "created": _rel(-3),
+            "updated": _rel(-3),
+            "completed": None,
+        },
+        f"""## Details & Notes
+Reply once primary/secondary coverage dates are finalized.
+
+## Completion Feedback
+<!-- Filled when marking status: done -->
+
+## Update History
+- {_rel(-3)}: Created from Weekly Team Sync.""",
+    )
+
+    # Q4: Low-priority active task
+    _write_if_missing(
+        "tasks/active/T-019-clean-up-stale-feature-flags.md",
+        {
+            "id": "T-019",
+            "title": "Audit and remove stale feature flags from Q3",
+            "assignee": "me",
+            "status": "todo",
+            "urgent": False,
+            "important": False,
+            "my_day": False,
+            "type": "dev_work",
+            "rank": 1,
+            "due_date": None,
+            "jira_id": None,
+            "source": "manual",
+            "created": _rel(-10),
+            "updated": _rel(-10),
+            "completed": None,
+        },
+        f"""## Details & Notes
+Good Friday cleanup candidate once Q1 planning wraps up.
+
+## Completion Feedback
+<!-- Filled when marking status: done -->
+
+## Update History
+- {_rel(-10)}: Created as Q4 maintenance task.""",
+    )
+
+    # Hidden Backlog task (status: backlog — intentionally off the Matrix)
+    _write_if_missing(
+        "tasks/active/T-020-evaluate-opentelemetry-tracing.md",
+        {
+            "id": "T-020",
+            "title": "Evaluate OpenTelemetry tracing for async workers",
+            "assignee": "me",
+            "status": "backlog",
+            "urgent": False,
+            "important": True,
+            "my_day": False,
+            "type": "dev_work",
+            "due_date": None,
+            "jira_id": None,
+            "source": "manual",
+            "created": _rel(-12),
+            "updated": _rel(-12),
+            "completed": None,
+        },
+        f"""## Details & Notes
+Keep parked in Backlog until Q2 observability budget is approved.
+
+## Completion Feedback
+<!-- Filled when marking status: done -->
+
+## Update History
+- {_rel(-12)}: Parked in hidden Backlog (not shown on Matrix).""",
+    )
+
+    # Completed task (showcases Done filter & Completion Feedback in reviews)
+    _write_if_missing(
+        "tasks/done/T-009-zero-downtime-billing-webhooks.md",
+        {
+            "id": "T-009",
+            "title": "Zero-downtime billing webhook migration",
+            "assignee": "rahul-sharma",
+            "status": "done",
+            "urgent": True,
+            "important": True,
+            "my_day": False,
+            "type": "dev_work",
+            "due_date": _rel(-7),
+            "jira_id": "PLAT-389",
+            "source": "people/rahul-sharma.md",
+            "created": _rel(-21),
+            "updated": _rel(-7),
+            "completed": _rel(-7),
+        },
+        f"""## Details & Notes
+Dual-write webhook delivery with shadow verification before cutover.
+
+## Completion Feedback
+Shipped ahead of schedule with zero dropped events and clear rollback runbook.
+
+## Update History
+- {_rel(-7)}: Completed and promoted to Rahul Sharma's Review & Growth Summary.
+- {_rel(-21)}: Created and assigned to rahul-sharma.""",
     )
 
     if created > 0:

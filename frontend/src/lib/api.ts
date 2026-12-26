@@ -2,6 +2,7 @@ import type { GitCommit, Idea, Lead, Meeting, Person, Ritual, Task } from '../ty
 
 export interface BootstrapResponse {
   today: string;
+  demoMode?: boolean;
   settings: {
     dataDir: string;
     resolvedDataDir: string;
@@ -9,6 +10,7 @@ export interface BootstrapResponse {
     gitAvailable: boolean;
     gitCommitIntervalMinutes: number;
     gitPendingChanges: number;
+    demoMode?: boolean;
   };
   tasks: Task[];
   ideas: Idea[];
@@ -78,6 +80,8 @@ export const api = {
       '/api/settings/cleanup',
       { method: 'POST' }
     ),
+  resetDemo: () =>
+    request<{ ok: boolean; created: number }>('/api/demo/reset', { method: 'POST' }),
 
   createTask: (body: Record<string, unknown>) =>
     request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify(body) }),
