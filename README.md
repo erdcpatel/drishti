@@ -14,6 +14,7 @@ Works identically on **macOS** and **Windows**, with zero cloud lock-in and full
 - **Innovation Ideas (`Ideas`):** Capture proposals (`IDEA-XXX`), edit in full screen, promote to linked tasks, or credit proposers directly in their Review Summary.
 - **People, Leads & Meetings Hubs:** Inline creation and inline editing, **one-click `+ Create Task`** from unlinked meeting action items (auto-links `T-XXX` and resolves `@owner`), **collapsible old logs** (latest 2 expanded + `Expand All` / `Collapse Old`), **Linked References (*"Mentioned In"*)** backlinks, spacious full-width Markdown boxes, solid **Full Screen** note editor, **600ms auto-save drafts**, Focus mode, Parking Lots, and **Copy for AI** review bundles.
 - **Global Search, Tag Explorer & Quick Capture (`⌘K` / `Ctrl+K`):** Instant search across tasks (including Jira IDs), ideas, people, leads, meetings, and notes, plus quick **tag filter pills** (`[CONCERN]`, `[DECISION]`, `[IMPACT]`, `[COACHING]`). Press **Enter** to open the top match, or use `#q1`–`#q4`, `#email`, `#idea`, `@name` to capture.
+- **Demo Mode (`leadmark --demo`):** Explore every Leadmark feature immediately in an isolated sandbox (`~/.leadmark/demo/`) with realistic relative-date sample data and a 1-click **Reset Demo** button — never touches your real workspace.
 - **Zero-Delete Archive Cleanup (`Settings`):** Load sample data for learning, and move sample files into `archive/<YYYY-MM-DD-HHMMSS>/` when ready — nothing is ever deleted.
 - **Fast Local Git Backups:** Files save atomically to disk immediately (`<2ms`). Git commits are batched on a configurable interval (default **4 hours**) or triggered manually via **Commit Now** — keeping the UI snappy on Windows and macOS.
 
@@ -43,7 +44,8 @@ Once the first PyPI release is available, install the command-line app with `pip
 
 ```bash
 pipx install leadmark
-leadmark
+leadmark            # Start with your real workspace
+leadmark --demo     # Explore all features in an isolated sample sandbox
 ```
 
 Leadmark opens the local web app at **http://127.0.0.1:9420**. The PyPI package includes the pre-built UI, so clients do not need Node.js. Update with `pipx upgrade leadmark`.

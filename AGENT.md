@@ -243,23 +243,56 @@ Detect tests failing twice on identical commits, auto-move to a quarantine tag, 
 ### Skill 5: `log_team_meeting`
 1. Locate `meetings/<slug>.md` (create from schema if new).
 2. Insert or update `### YYYY-MM-DD` at the top of `## Meeting Log` and update `last_met`.
-3. Link or create tasks for action items with owners.
+3. Format linked action items as `T-XXX: <text> @<owner-slug>`. Leave unlinked action items as `<text> @<owner-slug>` so the UI's one-click **+ Create Task** button can spawn and link `T-XXX` cleanly (idempotently).
 4. Commit to Git.
 
-### Skill 6: `daily_triage_or_weekly_reset`
+### Skill 6: `query_tags_and_backlinks`
+1. **Tags:** Scan `people/`, `leads/`, `meetings/`, and `tasks/` for `[CONCERN]`, `[DECISION]`, `[IMPACT]`, or `[COACHING]` lines (mirrors `GET /api/tags` and `⌘K` tag pills).
+2. **Backlinks (*Mentioned In*):** To find everything linked to a person, lead, or meeting `<kind>/<slug>`, search for `source: <kind>/<slug>.md`, `@<slug>`, matching `assignee` / `proposed_by`, and meeting action item owners (mirrors `GET /api/backlinks/<kind>/<slug>`).
+
+### Skill 7: `daily_triage_or_weekly_reset`
 1. Scan `tasks/active/` grouped by Eisenhower quadrant (`Q1`–`Q4`), `my_day: true`, `on_hold`, `waiting_on`, and `type: email_reply`.
 2. Scan `people/` and flag anyone with `last_met` older than 14 days.
 3. Scan `ideas/` for newly `proposed` items worth reviewing.
 4. Present a concise, scannable summary.
 
-### Skill 7: `generate_review_summary`
+### Skill 8: `generate_review_summary`
 1. Read `people/<slug>.md` (`## Review & Growth Summary` and `## 1-on-1 Log`).
 2. Scan `tasks/done/` where `assignee == <slug>` for delivered work and `## Completion Feedback`.
 3. Scan `ideas/` where `proposed_by == <slug>` for innovation contributions.
 4. Synthesize an evidence-backed review grouped into **Key Impact & Deliverables**, **Strengths & Approach**, and **Coaching & Growth Areas**, citing dates and IDs (`T-XXX`, `IDEA-XXX`).
 
-### Skill 8: `archive_cleanup` (Zero Delete)
+### Skill 9: `archive_cleanup` (Zero Delete)
 1. Never permanently delete files.
 2. Create `archive/<YYYY-MM-DD-HHMMSS>/`.
 3. Move target files (e.g., files with `sample: true`) preserving their relative folder structure (`tasks/active/`, `people/`, `leads/`, `meetings/`, `ideas/`).
 4. Commit to Git (`Archive cleanup -> archive/<timestamp>/`).
+
+---
+
+## 5. Repository Engineering & Maintenance Standards (For AI Contributors)
+
+When developing new features, fixing bugs, or cutting releases on the Leadmark repository itself:
+
+1. **Validate Every Feature with Demo Mode (`leadmark --demo`):**
+   - Demo mode runs in an isolated sandbox (`~/.leadmark/demo/`, overrideable via `LEADMARK_DEMO_DIR`) and **never** touches the user's real workspace or `leadmark.properties`.
+   - Whenever you add a new user-facing feature, **update `seed_sample_data()`** in `backend/leadmark/services/store.py` so the feature is immediately visible in `leadmark --demo`.
+   - Always use **relative dates** (`_rel(days_offset)`) in sample data so overdue alerts, meeting recency, and timelines stay realistic over time.
+   - Verify UI flows and Reset Demo (`POST /api/demo/reset`) against the demo sandbox — never test destructive flows against real user data.
+2. **Keep Schemas & Docs in Sync:**
+   - Any schema or skill change must update **both** root `AGENT.md` and `AGENT_MD_CONTENT` in `backend/leadmark/services/templates.py`.
+   - Keep `LICENSE` and `backend/LICENSE` byte-identical (enforced by CI).
+   - Keep `README.md` and `CHANGELOG.md` updated for user-facing changes.
+3. **Frontend & Packaging Rules (`npm` only):**
+   - Always use `npm` (never `pnpm`).
+   - Before committing UI changes: run `npx oxlint src` (0 warnings, 0 errors), `npm run build`, and `python scripts/bundle_assets.py`.
+   - Commit the rebuilt `frontend/dist/` so source-clone users can run without Node.js.
+4. **Backend & Cross-Platform Rules (Python 3.13+, macOS & Windows):**
+   - Use `pathlib.Path`, atomic writes (`file_io.atomic_write`), UTF-8 LF line endings, and batched/manual local Git commits.
+   - Add/update tests in `backend/tests/test_store_and_api.py` and run `python -m pytest -v` inside `backend/`.
+5. **Security & Dependencies:**
+   - Before releases, run `npm audit` (in `frontend/`) and `pip-audit` against Leadmark's dependency tree (`backend/pyproject.toml`). Resolve known CVEs before tagging.
+6. **Branching & PyPI Release Discipline:**
+   - Open a PR to `main` (CI runs backend tests, frontend build, and wheel smoke tests).
+   - Merges to `main` do **not** publish to PyPI.
+   - To release: bump `leadmark.__version__` in `backend/leadmark/__init__.py`, update `CHANGELOG.md`, merge to `main`, run **Publish Python distributions** manually for TestPyPI, then push the matching `vX.Y.Z` tag to publish to PyPI via Trusted Publishing (OIDC).

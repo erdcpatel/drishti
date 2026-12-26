@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -38,6 +39,11 @@ def _git_backup_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    cfg = load_config()
+    if cfg.demo_mode:
+        store.ensure_workspace(cfg.data_dir)
+        if not store.list_tasks(cfg.data_dir) and not store.list_people(cfg.data_dir):
+            store.seed_sample_data(cfg.data_dir)
     _STOP_EVENT.clear()
     thread = threading.Thread(target=_git_backup_loop, daemon=True)
     thread.start()
@@ -202,6 +208,7 @@ def health() -> dict[str, Any]:
     store.list_ideas(cfg.data_dir, errors)
     return {
         "ok": True,
+        "demoMode": cfg.demo_mode,
         "dataDir": cfg.data_dir_raw,
         "resolvedDataDir": str(cfg.data_dir),
         "jiraBaseUrl": cfg.jira_base_url,
@@ -219,6 +226,7 @@ def bootstrap() -> dict[str, Any]:
     errors: list[str] = []
     return {
         "today": store.today_iso(),
+        "demoMode": cfg.demo_mode,
         "settings": {
             "dataDir": cfg.data_dir_raw,
             "resolvedDataDir": str(data_dir),
@@ -226,6 +234,7 @@ def bootstrap() -> dict[str, Any]:
             "gitAvailable": is_git_available(),
             "gitCommitIntervalMinutes": cfg.git_commit_interval_minutes,
             "gitPendingChanges": get_pending_count(data_dir),
+            "demoMode": cfg.demo_mode,
         },
         "tasks": store.list_tasks(data_dir, errors),
         "ideas": store.list_ideas(data_dir, errors),
@@ -271,6 +280,21 @@ def cleanup_sample() -> dict[str, Any]:
         "archiveBatches": store.list_archive_batches(data_dir),
         "gitLog": get_git_log(data_dir),
     }
+
+
+@app.post("/api/demo/reset")
+def reset_demo() -> dict[str, Any]:
+    cfg = load_config()
+    if not cfg.demo_mode:
+        raise HTTPException(
+            status_code=400,
+            detail="Demo reset is only available when running in demo mode (`leadmark --demo`).",
+        )
+    if cfg.data_dir.exists():
+        shutil.rmtree(cfg.data_dir)
+    store.ensure_workspace(cfg.data_dir)
+    result = store.seed_sample_data(cfg.data_dir)
+    return {"ok": True, **result}
 
 
 @app.get("/api/git/log")
