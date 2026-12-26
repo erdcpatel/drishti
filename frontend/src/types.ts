@@ -8,7 +8,7 @@ export type NavId =
   | 'rituals'
   | 'settings';
 
-export type TaskStatus = 'todo' | 'in_progress' | 'waiting_on' | 'on_hold' | 'done';
+export type TaskStatus = 'todo' | 'in_progress' | 'waiting_on' | 'on_hold' | 'backlog' | 'done';
 export type TaskType = 'dev_work' | 'email_reply' | 'management' | 'personal';
 
 export interface Task {

@@ -1748,3 +1748,160 @@ def global_search(data_dir: Path, query: str, limit: int = 20) -> list[dict[str,
             )
 
     return results[:limit]
+
+
+# ============================================================================
+# BACKLINKS (LINKED REFERENCES) & TAG QUERY
+# ============================================================================
+
+_TAG_LINE_RE = re.compile(r"\[(CONCERN|DECISION|IMPACT|COACHING)\]", re.IGNORECASE)
+
+
+def get_backlinks(data_dir: Path, kind: str, slug: str) -> list[dict[str, str]]:
+    """Return tasks, ideas, people, leads, and meetings referencing this entity."""
+    ensure_workspace(data_dir)
+    norm_kind = kind.strip().lower()
+    if norm_kind not in ("people", "leads", "meetings"):
+        raise ValueError(f"Unsupported backlink kind '{kind}'")
+
+    norm_slug = slug.strip().lower()
+    source_ref = f"{norm_kind}/{norm_slug}.md"
+    mention_re = re.compile(rf"@{re.escape(norm_slug)}\b", re.IGNORECASE)
+    results: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def _add(item_kind: str, item_id: str, title: str, subtitle: str) -> None:
+        key = (item_kind, item_id)
+        if key not in seen:
+            seen.add(key)
+            results.append({"kind": item_kind, "id": item_id, "title": title, "subtitle": subtitle})
+
+    for t in list_tasks(data_dir):
+        blob = f"{t['source']} {t['details']} {' '.join(t['history'])}".lower()
+        matches_assignee = norm_kind == "people" and t["assignee"].lower() == norm_slug
+        matches_source = source_ref in blob or f"{norm_kind}/{norm_slug}" in blob
+        matches_mention = bool(mention_re.search(blob))
+        if matches_assignee or matches_source or matches_mention:
+            _add(
+                "Task",
+                t["id"],
+                f"{t['id']} · {t['title']}",
+                f"{t['status'].replace('_', ' ')} · @{t['assignee']}",
+            )
+
+    for i in list_ideas(data_dir):
+        blob = f"{i['source']} {i['problem']} {i['solution']}".lower()
+        matches_proposer = norm_kind == "people" and i["proposedBy"].lower() == norm_slug
+        matches_source = source_ref in blob or f"{norm_kind}/{norm_slug}" in blob
+        matches_mention = bool(mention_re.search(blob))
+        if matches_proposer or matches_source or matches_mention:
+            _add("Idea", i["id"], f"{i['id']} · {i['title']}", f"{i['status']} · {i['category']}")
+
+    for p in list_people(data_dir):
+        if norm_kind == "people" and p["slug"].lower() == norm_slug:
+            continue
+        blob = " ".join(
+            [
+                *p["summary"]["impact"],
+                *p["summary"]["coaching"],
+                *p["summary"]["concerns"],
+                *p["parkingLot"],
+                *[f"{l['workingOn']} {l['coaching']} {l['concerns']} {' '.join(l['actionItems'])}" for l in p["logs"]],
+            ]
+        )
+        if source_ref in blob.lower() or mention_re.search(blob):
+            _add("Person", p["slug"], p["name"], f"{p['role']} · Last: {p['lastMet']}")
+
+    for l in list_leads(data_dir):
+        if norm_kind == "leads" and l["slug"].lower() == norm_slug:
+            continue
+        blob = " ".join(
+            [
+                *[e["text"] for e in l["expectations"]],
+                *l["parkingLot"],
+                *[f"{x['inputs']} {x['covered']} {x['decisions']} {' '.join(x['actionItems'])}" for x in l["logs"]],
+            ]
+        )
+        if source_ref in blob.lower() or mention_re.search(blob):
+            _add("Lead", l["slug"], l["name"], f"{l['role']} · Last: {l['lastMet']}")
+
+    for m in list_meetings(data_dir):
+        if norm_kind == "meetings" and m["slug"].lower() == norm_slug:
+            continue
+        owner_match = any(
+            norm_kind == "people" and a.get("owner", "").lower() == norm_slug
+            for log in m["logs"]
+            for a in log.get("actionItems", [])
+        )
+        blob = " ".join(
+            [
+                *m["parkingLot"],
+                *[f"{x['updates']} {x['concerns']} {x['decisions']} {' '.join(a.get('text', '') for a in x['actionItems'])}" for x in m["logs"]],
+            ]
+        )
+        if owner_match or source_ref in blob.lower() or mention_re.search(blob):
+            _add("Meeting", m["slug"], m["title"], f"{m['cadence']} · Last: {m['lastMet']}")
+
+    return results
+
+
+def query_tags(data_dir: Path, tag: str | None = None, limit: int = 100) -> list[dict[str, str]]:
+    """Return all lines containing [CONCERN], [DECISION], [IMPACT], or [COACHING]."""
+    ensure_workspace(data_dir)
+    wanted = tag.strip().upper().strip("[]") if tag else ""
+    results: list[dict[str, str]] = []
+
+    def _scan_text(item_kind: str, item_id: str, item_title: str, item_date: str, text: str) -> None:
+        for raw_line in text.splitlines():
+            line = raw_line.strip().lstrip("-*").strip()
+            if not line:
+                continue
+            for m in _TAG_LINE_RE.finditer(line):
+                found_tag = m.group(1).upper()
+                if wanted and found_tag != wanted:
+                    continue
+                results.append(
+                    {
+                        "tag": found_tag,
+                        "kind": item_kind,
+                        "id": item_id,
+                        "title": item_title,
+                        "date": item_date,
+                        "line": line[:220],
+                    }
+                )
+                break
+
+    for p in list_people(data_dir):
+        for bucket in ("impact", "coaching", "concerns"):
+            for bullet in p["summary"][bucket]:
+                date_m = re.match(r"^\[(\d{4}-\d{2}-\d{2})\]", bullet)
+                _scan_text("Person", p["slug"], p["name"], date_m.group(1) if date_m else p["lastMet"], bullet)
+        for log in p["logs"]:
+            blob = "\n".join([log["workingOn"], log["coaching"], log["feedbackRequested"], log["concerns"]])
+            _scan_text("Person", p["slug"], p["name"], log["date"], blob)
+
+    for l in list_leads(data_dir):
+        for log in l["logs"]:
+            blob = "\n".join([log["inputs"], log["covered"], log["decisions"]])
+            _scan_text("Lead", l["slug"], l["name"], log["date"], blob)
+
+    for m in list_meetings(data_dir):
+        for log in m["logs"]:
+            blob = "\n".join([log["updates"], log["concerns"], log["decisions"]])
+            _scan_text("Meeting", m["slug"], m["title"], log["date"], blob)
+
+    for t in list_tasks(data_dir):
+        _scan_text("Task", t["id"], f"{t['id']} · {t['title']}", t["updated"] or t["created"], "\n".join([t["details"], *t["history"]]))
+
+    # Deduplicate identical (tag, kind, id, line) entries
+    deduped: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str, str]] = set()
+    for r in results:
+        key = (r["tag"], r["kind"], r["id"], r["line"])
+        if key not in seen:
+            seen.add(key)
+            deduped.append(r)
+
+    deduped.sort(key=lambda r: r["date"], reverse=True)
+    return deduped[:limit]

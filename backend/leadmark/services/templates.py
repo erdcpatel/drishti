@@ -50,7 +50,8 @@ AGENT_MD_CONTENT = """# Leadmark Work Hub — AI Agent Operating Manual (`AGENT.
    - **Q1 (Do Now):** `urgent: true`, `important: true`
    - **Q2 (Schedule):** `urgent: false`, `important: true`
    - **Q3 (Delegate):** `urgent: true`, `important: false`
-   - **Q4 (Backlog):** `urgent: false`, `important: false`
+   - **Q4 (Backlog):** `urgent: false`, `important: false` *(low-priority active tasks still visible on the Matrix)*
+   - **Hidden Backlog (`status: backlog`):** Tasks you want to keep in `tasks/active/` without showing them on the Matrix or `Today` until activated.
 6. **Auto-Promotion Standard:** Whenever a line in `people/<slug>.md` contains `[IMPACT]`, `[COACHING]`, or `[CONCERN]`, ensure a concise dated 1-line bullet exists in `## Review & Growth Summary` (without duplicating identical lines).
 7. **Mandatory Audit Trail:** Every task edit, status change, or progress comment MUST prepend a dated bullet to `## Update History` (e.g., `- 2026-12-19: [ON HOLD] Blocked on QA infra ticket #412`).
 8. **Zero Hard Deletes:** When cleaning up sample data or retiring records, **move** files to `archive/<YYYY-MM-DD-HHMMSS>/` preserving relative paths. Never permanently delete user notes.
@@ -71,7 +72,7 @@ AGENT_MD_CONTENT = """# Leadmark Work Hub — AI Agent Operating Manual (`AGENT.
 id: T-014
 title: Optimize retry logic for batch jobs
 assignee: rahul-sharma       # "me" or person slug from people/
-status: in_progress          # todo | in_progress | waiting_on | on_hold | done
+status: in_progress          # todo | in_progress | waiting_on | on_hold | backlog | done
 urgent: true                 # true | false
 important: true              # true | false
 my_day: false                # true | false

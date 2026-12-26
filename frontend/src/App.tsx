@@ -35,8 +35,9 @@ import {
   Users,
   X
 } from 'lucide-react';
+import { BacklinksCard } from './components/BacklinksCard';
 import { IdeasScreen, SettingsScreen } from './components/IdeasAndSettings';
-import { api } from './lib/api';
+import { api, type BacklinkItem, type TagHit } from './lib/api';
 
 const FALLBACK_TODAY = new Date().toISOString().slice(0, 10);
 const TODAY = FALLBACK_TODAY;
@@ -256,8 +257,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Derived Data
-  const activeTasks = useMemo(() => tasks.filter((t) => t.status !== 'done'), [tasks]);
+  // Derived Data (exclude done & hidden backlog from Matrix/Today/overdue)
+  const activeTasks = useMemo(
+    () => tasks.filter((t) => t.status !== 'done' && t.status !== 'backlog'),
+    [tasks]
+  );
   const myDayTasks = useMemo(() => activeTasks.filter((t) => t.myDay), [activeTasks]);
   const overdueTasks = useMemo(() => activeTasks.filter((t) => t.dueDate && t.dueDate < today), [activeTasks, today]);
   const overduePeople = useMemo(() => people.filter((p) => daysBetween(p.lastMet, today) > 14), [people, today]);
@@ -844,6 +848,33 @@ export default function App() {
     recordChange(`Updated leadmark.properties -> jira_base_url`, `Config: set jira_base_url`);
   };
 
+  const handleSelectBacklink = (item: BacklinkItem) => {
+    if (item.kind === 'Task') {
+      setEditingTaskId(item.id);
+    } else if (item.kind === 'Idea') {
+      setActiveNav('ideas');
+    } else if (item.kind === 'Person') {
+      setSelectedPersonSlug(item.id);
+      setActiveNav('people');
+    } else if (item.kind === 'Lead') {
+      setSelectedLeadSlug(item.id);
+      setActiveNav('leads');
+    } else if (item.kind === 'Meeting') {
+      setSelectedMeetingSlug(item.id);
+      setActiveNav('meetings');
+    }
+  };
+
+  const handleMoveToMatrix = async (taskId: string) => {
+    try {
+      const updated = await api.updateTask(taskId, { status: 'todo', note: 'Moved from Backlog to Matrix' });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+      recordChange(`Moved ${taskId} to Matrix`, `Activate ${taskId}`);
+    } catch (err) {
+      recordChange(`Failed to move ${taskId}: ${err instanceof Error ? err.message : 'error'}`);
+    }
+  };
+
   const navItems: Array<{ id: NavId; label: string; icon: React.ComponentType<{ className?: string }>; count: string | number }> = [
     { id: 'today', label: 'Today', icon: LayoutDashboard, count: myDayTasks.length },
     { id: 'matrix', label: 'Matrix', icon: Grid2X2, count: activeTasks.length },
@@ -1086,6 +1117,7 @@ export default function App() {
                   jiraBaseUrl={jiraBaseUrl}
                   onToggleFlag={handleToggleTaskFlag}
                   onReorderTasks={handleReorderTasks}
+                  onMoveToMatrix={handleMoveToMatrix}
                   onOpenTask={setEditingTaskId}
                   onCompleteTask={setCompletingTaskId}
                 />
@@ -1121,6 +1153,8 @@ export default function App() {
                   onRemoveParkingLot={handleRemoveParkingLotItem}
                   onAddSummaryBullet={handleAddSummaryBullet}
                   onRemoveSummaryBullet={handleRemoveSummaryBullet}
+                  onSelectBacklink={handleSelectBacklink}
+                  backlinkToken={tasks.length + ideas.length + people.length + leads.length + meetings.length}
                   onSaveLog={handleSavePersonLog}
                 />
               )}
@@ -1138,6 +1172,8 @@ export default function App() {
                   onRemoveExpectation={handleRemoveLeadExpectation}
                   onAddParkingLot={handleAddLeadParkingLot}
                   onRemoveParkingLot={handleRemoveLeadParkingLot}
+                  onSelectBacklink={handleSelectBacklink}
+                  backlinkToken={tasks.length + ideas.length + people.length + leads.length + meetings.length}
                   onSaveLog={handleSaveLeadLog}
                 />
               )}
@@ -1155,6 +1191,8 @@ export default function App() {
                   people={people}
                   onOpenTask={setEditingTaskId}
                   onCreateTaskFromAction={handleCreateTaskFromMeetingAction}
+                  onSelectBacklink={handleSelectBacklink}
+                  backlinkToken={tasks.length + ideas.length + people.length + leads.length + meetings.length}
                   onSaveLog={handleSaveMeetingLog}
                 />
               )}
@@ -1557,6 +1595,7 @@ function MatrixScreen({
   jiraBaseUrl,
   onToggleFlag,
   onReorderTasks,
+  onMoveToMatrix,
   onOpenTask,
   onCompleteTask
 }: {
@@ -1572,6 +1611,7 @@ function MatrixScreen({
   jiraBaseUrl: string;
   onToggleFlag: (taskId: string, field: 'urgent' | 'important' | 'myDay') => void;
   onReorderTasks: (quadrant: 'Q1' | 'Q2' | 'Q3' | 'Q4', taskIds: string[]) => void;
+  onMoveToMatrix: (taskId: string) => void;
   onOpenTask: (id: string) => void;
   onCompleteTask: (id: string) => void;
 }) {
@@ -1579,6 +1619,7 @@ function MatrixScreen({
   const [dragOverQuadrant, setDragOverQuadrant] = useState<'Q1' | 'Q2' | 'Q3' | 'Q4' | null>(null);
   const [dragOverRow, setDragOverRow] = useState<{ id: string; position: 'before' | 'after' } | null>(null);
 
+  const backlogTasks = useMemo(() => allTasks.filter((t) => t.status === 'backlog'), [allTasks]);
   const doneTasks = useMemo(() => allTasks.filter((t) => t.status === 'done'), [allTasks]);
 
   const sortByRank = (list: Task[]) =>
@@ -1686,6 +1727,7 @@ function MatrixScreen({
     { id: 'on_hold', label: 'On Hold' },
     { id: 'waiting_on', label: 'Waiting On' },
     ...people.map((p) => ({ id: p.slug, label: p.name.split(' ')[0] })),
+    { id: 'backlog', label: `Backlog (${backlogTasks.length})` },
     { id: 'done', label: `Done (${doneTasks.length})` }
   ];
 
@@ -1711,11 +1753,51 @@ function MatrixScreen({
         <span className={`text-[11px] ${theme.muted}`}>
           {filter === 'done'
             ? `${doneTasks.length} completed`
-            : `${filteredTasks.length} active · drag rows to move or reorder · U Urgent · I Important · ★ My Day`}
+            : filter === 'backlog'
+              ? `${backlogTasks.length} parked off Matrix`
+              : `${filteredTasks.length} active · drag rows to move or reorder · U Urgent · I Important · ★ My Day`}
         </span>
       </div>
 
-      {filter === 'done' ? (
+      {filter === 'backlog' ? (
+        <div className={`rounded-xl border overflow-y-auto flex-1 ${theme.card}`}>
+          {backlogTasks.length === 0 ? (
+            <div className={`p-10 text-center text-xs ${theme.muted}`}>
+              No tasks in hidden Backlog. Open any task and set status to <strong>Backlog (Hidden)</strong> to park it off the Matrix.
+            </div>
+          ) : (
+            <div className={`divide-y ${isDark ? 'divide-zinc-800/80' : 'divide-zinc-100'}`}>
+              {backlogTasks.map((task) => (
+                <div
+                  key={task.id}
+                  className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                    isDark ? 'hover:bg-zinc-800/40' : 'hover:bg-zinc-50'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenTask(task.id)}
+                    className="flex items-center gap-2.5 min-w-0 text-left flex-1"
+                  >
+                    <span className={`text-[11px] font-mono shrink-0 ${theme.muted}`}>{task.id}</span>
+                    <span className="text-xs font-medium truncate">{task.title}</span>
+                    <span className={`text-[11px] px-1.5 py-0.5 rounded shrink-0 ${theme.subtleBg} ${theme.muted}`}>
+                      @{getAssigneeName(task.assignee, people)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onMoveToMatrix(task.id)}
+                    className={`shrink-0 px-2.5 py-1 rounded-md border text-[11px] font-medium ${theme.btnOutline}`}
+                  >
+                    Move to Matrix
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : filter === 'done' ? (
         <div className={`rounded-xl border overflow-y-auto flex-1 ${theme.card}`}>
           {doneTasks.length === 0 ? (
             <div className={`p-10 text-center text-xs ${theme.muted}`}>No completed tasks yet.</div>
@@ -2011,6 +2093,8 @@ function PeopleScreen({
   onRemoveParkingLot,
   onAddSummaryBullet,
   onRemoveSummaryBullet,
+  onSelectBacklink,
+  backlinkToken,
   onSaveLog
 }: {
   theme: ThemeClasses;
@@ -2026,6 +2110,8 @@ function PeopleScreen({
   onRemoveParkingLot: (slug: string, index: number) => void;
   onAddSummaryBullet: (slug: string, bucket: 'impact' | 'coaching' | 'concerns', text: string) => void;
   onRemoveSummaryBullet: (slug: string, bucket: 'impact' | 'coaching' | 'concerns', index: number) => void;
+  onSelectBacklink: (item: BacklinkItem) => void;
+  backlinkToken: number;
   onSaveLog: (
     slug: string,
     index: number | null,
@@ -2043,6 +2129,7 @@ function PeopleScreen({
   const [summaryBucket, setSummaryBucket] = useState<'impact' | 'coaching' | 'concerns'>('impact');
   const [summaryInput, setSummaryInput] = useState('');
   const [focused, setFocused] = useState(false);
+  const [expandedLogs, setExpandedLogs] = useState<Set<number>>(() => new Set());
   const [editingIndex, setEditingIndex] = useState<number | 'new' | null>(null);
   const [editorFull, setEditorFull] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
@@ -2457,32 +2544,80 @@ function PeopleScreen({
         </div>
 
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className={`text-xs font-semibold uppercase tracking-wider ${theme.muted}`}>
               Rolling 1-on-1 Log (Newest First)
             </div>
-            {editingIndex !== 'new' && (
-              <button onClick={startNewLog} className={`text-xs font-medium ${theme.muted} hover:underline`}>
-                + Prepare / Log New 1-on-1
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {selectedPerson.logs.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedLogs((prev) =>
+                      prev.size > 0 ? new Set() : new Set(selectedPerson.logs.map((_, idx) => idx))
+                    )
+                  }
+                  className={`text-xs font-medium ${theme.muted} hover:underline`}
+                >
+                  {expandedLogs.size > 0 ? 'Collapse Old' : `Expand All (${selectedPerson.logs.length})`}
+                </button>
+              )}
+              {editingIndex !== 'new' && (
+                <button onClick={startNewLog} className={`text-xs font-medium ${theme.muted} hover:underline`}>
+                  + Prepare / Log New 1-on-1
+                </button>
+              )}
+            </div>
           </div>
 
           {editingIndex === 'new' && renderInlineEditor('New 1-on-1 (Prep / Live Notes)')}
 
-          {selectedPerson.logs.map((log, i) =>
-            editingIndex === i ? (
-              <div key={i}>{renderInlineEditor(`Edit 1-on-1`)}</div>
-            ) : (
+          {selectedPerson.logs.map((log, i) => {
+            if (editingIndex === i) return <div key={i}>{renderInlineEditor(`Edit 1-on-1`)}</div>;
+            const isCollapsed = i >= 2 && !expandedLogs.has(i);
+            if (isCollapsed) {
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setExpandedLogs((prev) => new Set(prev).add(i))}
+                  className={`w-full rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 text-left text-xs transition-colors ${theme.card} ${theme.cardHover}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-semibold font-mono shrink-0">{log.date}</span>
+                    <span className={`truncate ${theme.muted}`}>{log.workingOn || log.coaching || '1-on-1 entry'}</span>
+                  </div>
+                  <span className={`text-[11px] shrink-0 ${theme.muted}`}>Expand</span>
+                </button>
+              );
+            }
+            return (
               <div key={i} className={`rounded-xl border p-4 space-y-3 ${theme.card}`}>
                 <div className={`flex items-center justify-between pb-2 border-b ${theme.border}`}>
                   <span className="text-sm font-semibold font-mono">{log.date}</span>
-                  <button
-                    onClick={() => startEditLog(i)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${theme.btnOutline}`}
-                  >
-                    Edit Notes
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {i >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedLogs((prev) => {
+                            const next = new Set(prev);
+                            next.delete(i);
+                            return next;
+                          })
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] border ${theme.btnOutline}`}
+                      >
+                        Collapse
+                      </button>
+                    )}
+                    <button
+                      onClick={() => startEditLog(i)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${theme.btnOutline}`}
+                    >
+                      Edit Notes
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-3 text-xs">
                   <div>
@@ -2513,9 +2648,18 @@ function PeopleScreen({
                   </div>
                 )}
               </div>
-            )
-          )}
+            );
+          })}
         </div>
+
+        <BacklinksCard
+          theme={theme}
+          isDark={isDark}
+          kind="people"
+          slug={selectedPerson.slug}
+          refreshToken={backlinkToken}
+          onSelect={onSelectBacklink}
+        />
       </div>
     </div>
   );
@@ -2537,6 +2681,8 @@ function LeadsScreen({
   onRemoveExpectation,
   onAddParkingLot,
   onRemoveParkingLot,
+  onSelectBacklink,
+  backlinkToken,
   onSaveLog
 }: {
   theme: ThemeClasses;
@@ -2550,6 +2696,8 @@ function LeadsScreen({
   onRemoveExpectation: (leadSlug: string, expId: string) => void;
   onAddParkingLot: (leadSlug: string, text: string) => void;
   onRemoveParkingLot: (leadSlug: string, index: number) => void;
+  onSelectBacklink: (item: BacklinkItem) => void;
+  backlinkToken: number;
   onSaveLog: (
     slug: string,
     index: number | null,
@@ -2558,6 +2706,7 @@ function LeadsScreen({
 }) {
   const [editingIndex, setEditingIndex] = useState<number | 'new' | null>(null);
   const [focused, setFocused] = useState(false);
+  const [expandedLogs, setExpandedLogs] = useState<Set<number>>(() => new Set());
   const [editorFull, setEditorFull] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [addingLead, setAddingLead] = useState(false);
@@ -2962,21 +3111,69 @@ function LeadsScreen({
         </div>
 
         <div className="space-y-3">
-          <div className={`text-xs font-semibold uppercase tracking-wider ${theme.muted}`}>Rolling Sync Log</div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className={`text-xs font-semibold uppercase tracking-wider ${theme.muted}`}>Rolling Sync Log</div>
+            {selectedLead.logs.length > 2 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedLogs((prev) =>
+                    prev.size > 0 ? new Set() : new Set(selectedLead.logs.map((_, idx) => idx))
+                  )
+                }
+                className={`text-xs font-medium ${theme.muted} hover:underline`}
+              >
+                {expandedLogs.size > 0 ? 'Collapse Old' : `Expand All (${selectedLead.logs.length})`}
+              </button>
+            )}
+          </div>
           {editingIndex === 'new' && renderInlineEditor('New Sync Note (Prep / Live Notes)')}
-          {selectedLead.logs.map((log, i) =>
-            editingIndex === i ? (
-              <div key={i}>{renderInlineEditor('Edit Sync Note')}</div>
-            ) : (
+          {selectedLead.logs.map((log, i) => {
+            if (editingIndex === i) return <div key={i}>{renderInlineEditor('Edit Sync Note')}</div>;
+            const isCollapsed = i >= 2 && !expandedLogs.has(i);
+            if (isCollapsed) {
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setExpandedLogs((prev) => new Set(prev).add(i))}
+                  className={`w-full rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 text-left text-xs transition-colors ${theme.card} ${theme.cardHover}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-semibold font-mono shrink-0">{log.date}</span>
+                    <span className={`truncate ${theme.muted}`}>{log.covered || log.inputs || 'Sync entry'}</span>
+                  </div>
+                  <span className={`text-[11px] shrink-0 ${theme.muted}`}>Expand</span>
+                </button>
+              );
+            }
+            return (
               <div key={i} className={`rounded-xl border p-4 space-y-2.5 text-xs ${theme.card}`}>
                 <div className={`flex items-center justify-between pb-2 border-b ${theme.border}`}>
                   <span className="text-sm font-semibold font-mono">{log.date}</span>
-                  <button
-                    onClick={() => startEdit(i)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${theme.btnOutline}`}
-                  >
-                    Edit Notes
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {i >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedLogs((prev) => {
+                            const next = new Set(prev);
+                            next.delete(i);
+                            return next;
+                          })
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] border ${theme.btnOutline}`}
+                      >
+                        Collapse
+                      </button>
+                    )}
+                    <button
+                      onClick={() => startEdit(i)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${theme.btnOutline}`}
+                    >
+                      Edit Notes
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <span className="font-semibold">Expectations / Inputs Received: </span>
@@ -3001,9 +3198,18 @@ function LeadsScreen({
                   </div>
                 )}
               </div>
-            )
-          )}
+            );
+          })}
         </div>
+
+        <BacklinksCard
+          theme={theme}
+          isDark={isDark}
+          kind="leads"
+          slug={selectedLead.slug}
+          refreshToken={backlinkToken}
+          onSelect={onSelectBacklink}
+        />
       </div>
     </div>
   );
@@ -3025,6 +3231,8 @@ function MeetingsScreen({
   people,
   onOpenTask,
   onCreateTaskFromAction,
+  onSelectBacklink,
+  backlinkToken,
   onSaveLog
 }: {
   theme: ThemeClasses;
@@ -3038,6 +3246,8 @@ function MeetingsScreen({
   people: Person[];
   onOpenTask: (taskId: string) => void;
   onCreateTaskFromAction: (meetingSlug: string, logIndex: number, actionIndex: number) => Promise<void>;
+  onSelectBacklink: (item: BacklinkItem) => void;
+  backlinkToken: number;
   onSaveLog: (
     slug: string,
     index: number | null,
@@ -3047,6 +3257,7 @@ function MeetingsScreen({
   const [editingIndex, setEditingIndex] = useState<number | 'new' | null>(null);
   const [creatingKey, setCreatingKey] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  const [expandedLogs, setExpandedLogs] = useState<Set<number>>(() => new Set());
   const [editorFull, setEditorFull] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [addingMeeting, setAddingMeeting] = useState(false);
@@ -3383,20 +3594,71 @@ function MeetingsScreen({
         </div>
 
         <div className="space-y-3">
+          {selectedMeeting.logs.length > 2 && (
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold uppercase tracking-wider ${theme.muted}`}>
+                Meeting Log (Newest First)
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedLogs((prev) =>
+                    prev.size > 0 ? new Set() : new Set(selectedMeeting.logs.map((_, idx) => idx))
+                  )
+                }
+                className={`text-xs font-medium ${theme.muted} hover:underline`}
+              >
+                {expandedLogs.size > 0 ? 'Collapse Old' : `Expand All (${selectedMeeting.logs.length})`}
+              </button>
+            </div>
+          )}
           {editingIndex === 'new' && renderInlineEditor('New Meeting Note (Prep / Live Notes)')}
-          {selectedMeeting.logs.map((log, i) =>
-            editingIndex === i ? (
-              <div key={i}>{renderInlineEditor('Edit Meeting Note')}</div>
-            ) : (
+          {selectedMeeting.logs.map((log, i) => {
+            if (editingIndex === i) return <div key={i}>{renderInlineEditor('Edit Meeting Note')}</div>;
+            const isCollapsed = i >= 2 && !expandedLogs.has(i);
+            if (isCollapsed) {
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setExpandedLogs((prev) => new Set(prev).add(i))}
+                  className={`w-full rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 text-left text-xs transition-colors ${theme.card} ${theme.cardHover}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-semibold font-mono shrink-0">{log.date}</span>
+                    <span className={`truncate ${theme.muted}`}>{log.updates || log.decisions || 'Meeting entry'}</span>
+                  </div>
+                  <span className={`text-[11px] shrink-0 ${theme.muted}`}>Expand</span>
+                </button>
+              );
+            }
+            return (
               <div key={i} className={`rounded-xl border p-4 space-y-2.5 text-xs ${theme.card}`}>
                 <div className={`flex items-center justify-between pb-2 border-b ${theme.border}`}>
                   <span className="text-sm font-semibold font-mono">{log.date}</span>
-                  <button
-                    onClick={() => startEdit(i)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${theme.btnOutline}`}
-                  >
-                    Edit Notes
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {i >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedLogs((prev) => {
+                            const next = new Set(prev);
+                            next.delete(i);
+                            return next;
+                          })
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] border ${theme.btnOutline}`}
+                      >
+                        Collapse
+                      </button>
+                    )}
+                    <button
+                      onClick={() => startEdit(i)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${theme.btnOutline}`}
+                    >
+                      Edit Notes
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <span className="font-semibold">Key Updates: </span>
@@ -3458,9 +3720,18 @@ function MeetingsScreen({
                   </div>
                 )}
               </div>
-            )
-          )}
+            );
+          })}
         </div>
+
+        <BacklinksCard
+          theme={theme}
+          isDark={isDark}
+          kind="meetings"
+          slug={selectedMeeting.slug}
+          refreshToken={backlinkToken}
+          onSelect={onSelectBacklink}
+        />
       </div>
     </div>
   );
@@ -3645,6 +3916,7 @@ function TaskEditDrawer({
                 <option value="in_progress">In Progress</option>
                 <option value="waiting_on">Waiting On</option>
                 <option value="on_hold">On Hold (Blocked)</option>
+                <option value="backlog">Backlog (Hidden off Matrix)</option>
                 <option value="done">Done</option>
               </select>
             </div>
@@ -4248,6 +4520,32 @@ function GlobalSearchModal({
 }) {
   const q = query.trim().toLowerCase();
   const isCaptureSyntax = /^(todo\s|#)/i.test(query.trim()) || /#(q1|q2|q3|q4|email|today|idea)\b/i.test(query);
+  const [selectedTag, setSelectedTag] = useState<'CONCERN' | 'DECISION' | 'IMPACT' | 'COACHING' | null>(null);
+  const [tagHits, setTagHits] = useState<TagHit[]>([]);
+  const [tagLoading, setTagLoading] = useState(false);
+
+  useEffect(() => {
+    if (!selectedTag) {
+      setTagHits([]);
+      return;
+    }
+    let active = true;
+    setTagLoading(true);
+    api
+      .tags(selectedTag)
+      .then((res) => {
+        if (active) setTagHits(res);
+      })
+      .catch(() => {
+        if (active) setTagHits([]);
+      })
+      .finally(() => {
+        if (active) setTagLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedTag]);
 
   const results = useMemo(() => {
     if (!q || isCaptureSyntax) return [];
@@ -4389,8 +4687,71 @@ function GlobalSearchModal({
             </button>
           </div>
 
+          {/* Tag Explorer Pills */}
+          <div className={`px-4 py-2 border-b flex items-center gap-1.5 flex-wrap ${theme.border} ${theme.subtleBg}`}>
+            <span className={`text-[10px] font-semibold uppercase tracking-wider mr-1 ${theme.muted}`}>
+              Tags:
+            </span>
+            {(['CONCERN', 'DECISION', 'IMPACT', 'COACHING'] as const).map((tag) => {
+              const active = selectedTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border transition-colors ${
+                    active ? `${theme.btnPrimary} border-transparent` : theme.btnOutline
+                  }`}
+                >
+                  [{tag}]
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Tag Results */}
+          {selectedTag && (
+            <div className={`max-h-72 overflow-y-auto divide-y ${isDark ? 'divide-zinc-800/80' : 'divide-zinc-100'}`}>
+              {tagLoading ? (
+                <div className={`px-4 py-6 text-center text-xs ${theme.muted}`}>Scanning for [{selectedTag}]...</div>
+              ) : tagHits.length === 0 ? (
+                <div className={`px-4 py-6 text-center text-xs ${theme.muted}`}>
+                  No entries tagged <strong>[{selectedTag}]</strong> yet.
+                </div>
+              ) : (
+                tagHits.map((hit, idx) => (
+                  <button
+                    key={`${hit.kind}-${hit.id}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      if (hit.kind === 'Task') onSelectTask(hit.id);
+                      else if (hit.kind === 'Person') onSelectPerson(hit.id);
+                      else if (hit.kind === 'Lead') onSelectLead(hit.id);
+                      else if (hit.kind === 'Meeting') onSelectMeeting(hit.id);
+                    }}
+                    className={`w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                      isDark ? 'hover:bg-zinc-800/60' : 'hover:bg-zinc-50'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0 ${kindColor[hit.kind]}`}>
+                          {hit.kind}
+                        </span>
+                        <span className="text-xs font-medium truncate">{hit.title}</span>
+                        <span className={`text-[10px] font-mono shrink-0 ${theme.muted}`}>{hit.date}</span>
+                      </div>
+                      <div className={`text-[11px] truncate ${theme.muted}`}>{hit.line}</div>
+                    </div>
+                    <ArrowUpRight className={`w-3.5 h-3.5 shrink-0 ${theme.muted}`} />
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+
           {/* Search Results */}
-          {q && !isCaptureSyntax && (
+          {!selectedTag && q && !isCaptureSyntax && (
             <div className={`max-h-72 overflow-y-auto divide-y ${isDark ? 'divide-zinc-800/80' : 'divide-zinc-100'}`}>
               {results.length === 0 ? (
                 <div className={`px-4 py-6 text-center text-xs ${theme.muted}`}>

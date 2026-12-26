@@ -39,8 +39,28 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface BacklinkItem {
+  kind: 'Task' | 'Idea' | 'Person' | 'Lead' | 'Meeting';
+  id: string;
+  title: string;
+  subtitle: string;
+}
+
+export interface TagHit {
+  tag: 'CONCERN' | 'DECISION' | 'IMPACT' | 'COACHING';
+  kind: 'Task' | 'Person' | 'Lead' | 'Meeting';
+  id: string;
+  title: string;
+  date: string;
+  line: string;
+}
+
 export const api = {
   bootstrap: () => request<BootstrapResponse>('/api/bootstrap'),
+  backlinks: (kind: 'people' | 'leads' | 'meetings', slug: string) =>
+    request<BacklinkItem[]>(`/api/backlinks/${kind}/${encodeURIComponent(slug)}`),
+  tags: (tag?: string) =>
+    request<TagHit[]>(`/api/tags${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`),
   gitLog: () => request<GitCommit[]>('/api/git/log'),
   gitCommitNow: (message = 'Manual backup') =>
     request<{ committed: boolean; pendingChanges: number; gitLog: GitCommit[] }>('/api/git/commit', {

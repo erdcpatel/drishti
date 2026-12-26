@@ -410,4 +410,108 @@ def test_create_task_from_meeting_action_is_idempotent(tmp_path: Path, monkeypat
     assert len(client.get("/api/tasks").json()) == 2
 
 
+def test_backlog_status_backlinks_and_tag_queries(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "logseq-features-data"
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(data_dir))
+    client = TestClient(app)
+
+    # Seed sample people, leads, meetings, ideas, tasks
+    p = client.post("/api/people", json={"name": "Rahul Sharma", "role": "SWE"}).json()
+    client.post(
+        f"/api/people/{p['slug']}/logs",
+        json={
+            "index": None,
+            "entry": {
+                "date": "2026-12-25",
+                "workingOn": "Retry refactor",
+                "coaching": "[IMPACT] Cut failure rate by 40%\n[COACHING] Pair on design docs",
+                "feedbackRequested": "",
+                "concerns": "[CONCERN] Staging DB slow",
+                "actionItems": [],
+            },
+        },
+    )
+    lead = client.post("/api/leads", json={"name": "Vikram Mehta", "role": "Director"}).json()
+    client.post(
+        f"/api/leads/{lead['slug']}/logs",
+        json={
+            "index": None,
+            "entry": {
+                "date": "2026-12-26",
+                "inputs": "Check with @rahul-sharma on retry SLA",
+                "covered": "Roadmap",
+                "decisions": "[DECISION] Ship retry refactor in Sprint 44",
+                "actionItems": [],
+            },
+        },
+    )
+    client.post("/api/meetings", json={"title": "Weekly Sync", "cadence": "Tue"})
+    client.post(
+        "/api/meetings/weekly-sync/logs",
+        json={
+            "index": None,
+            "entry": {
+                "date": "2026-12-24",
+                "updates": "Discussed @rahul-sharma PR",
+                "concerns": "[CONCERN] CI build time rising",
+                "decisions": "[DECISION] Nightly integration suite",
+                "actionItems": [],
+            },
+        },
+    )
+    idea = client.post(
+        "/api/ideas",
+        json={
+            "title": "Flaky test quarantine",
+            "proposedBy": "rahul-sharma",
+            "category": "automation",
+            "impact": "high",
+            "problem": "Flaky CI",
+            "solution": "Quarantine",
+        },
+    ).json()
+
+    # Hidden backlog task stays in tasks/active/ with status: backlog
+    bt = client.post(
+        "/api/tasks",
+        json={
+            "title": "Future Kafka cleanup",
+            "assignee": "rahul-sharma",
+            "status": "backlog",
+            "source": "people/rahul-sharma.md",
+            "details": "Not now — revisit in Q2",
+        },
+    ).json()
+    assert bt["status"] == "backlog"
+    assert (data_dir / "tasks" / "active" / f"{bt['id']}-future-kafka-cleanup.md").exists()
+
+    # Backlinks for rahul-sharma should include task, idea, lead, meeting — and NOT self
+    bl = client.get("/api/backlinks/people/rahul-sharma")
+    assert bl.status_code == 200
+    items = bl.json()
+    kinds_ids = {(x["kind"], x["id"]) for x in items}
+    assert ("Task", bt["id"]) in kinds_ids
+    assert ("Idea", idea["id"]) in kinds_ids
+    assert ("Lead", lead["slug"]) in kinds_ids
+    assert ("Meeting", "weekly-sync") in kinds_ids
+    assert ("Person", "rahul-sharma") not in kinds_ids
+
+    # Invalid kind returns 400
+    assert client.get("/api/backlinks/unknown/foo").status_code == 400
+
+    # Tag queries return exact matches, newest-first
+    concerns = client.get("/api/tags", params={"tag": "CONCERN"}).json()
+    assert len(concerns) >= 2
+    assert all(c["tag"] == "CONCERN" for c in concerns)
+
+    decisions = client.get("/api/tags", params={"tag": "DECISION"}).json()
+    assert len(decisions) == 2
+    assert decisions[0]["date"] >= decisions[1]["date"]
+
+    all_tags = client.get("/api/tags").json()
+    tag_names = {x["tag"] for x in all_tags}
+    assert {"CONCERN", "DECISION", "IMPACT", "COACHING"}.issubset(tag_names)
+
+
+
 

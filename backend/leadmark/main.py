@@ -306,6 +306,19 @@ def search(q: str = Query(default="")) -> list[dict[str, str]]:
     return store.global_search(_current_data_dir(), q)
 
 
+@app.get("/api/tags")
+def get_tags(tag: str = Query(default="")) -> list[dict[str, str]]:
+    return store.query_tags(_current_data_dir(), tag or None)
+
+
+@app.get("/api/backlinks/{kind}/{slug}")
+def get_backlinks(kind: str, slug: str) -> list[dict[str, str]]:
+    try:
+        return store.get_backlinks(_current_data_dir(), kind, slug)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 # ============================================================================
 # TASKS
 # ============================================================================
