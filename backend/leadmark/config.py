@@ -1,4 +1,4 @@
-"""Application configuration backed by ~/.leadmark/leadmark.properties (backward compatible)."""
+"""Application configuration backed by ~/.leadmark/leadmark.properties."""
 
 from __future__ import annotations
 
@@ -11,32 +11,20 @@ from leadmark.services.file_io import atomic_write
 REPO_ROOT = Path(__file__).resolve().parents[2]
 USER_CONFIG_DIR = Path.home() / ".leadmark"
 DEFAULT_PROPERTIES_PATH = USER_CONFIG_DIR / "leadmark.properties"
-LEGACY_REPO_PROPERTIES = REPO_ROOT / "drishti.properties"
 LOCAL_REPO_PROPERTIES = REPO_ROOT / "leadmark.properties"
 
 DEFAULT_DATA_DIR = "~/leadmark-data"
-LEGACY_DATA_DIR = Path.home() / "drishti-data"
 DEFAULT_PORT = 9420
 DEFAULT_GIT_INTERVAL_MINUTES = 240  # 4 hours (0 = manual commits only)
 
 
 def _resolve_properties_path() -> Path:
-    """Prefer ~/.leadmark/leadmark.properties, falling back to repo-local properties if present."""
+    """Prefer ~/.leadmark/leadmark.properties, falling back to repo-local leadmark.properties if present."""
     if DEFAULT_PROPERTIES_PATH.exists():
         return DEFAULT_PROPERTIES_PATH
     if LOCAL_REPO_PROPERTIES.exists():
         return LOCAL_REPO_PROPERTIES
-    if LEGACY_REPO_PROPERTIES.exists():
-        return LEGACY_REPO_PROPERTIES
     return DEFAULT_PROPERTIES_PATH
-
-
-def _default_data_dir_raw() -> str:
-    """Preserve existing ~/drishti-data automatically so renaming causes zero data loss."""
-    new_dir = Path(DEFAULT_DATA_DIR).expanduser()
-    if not new_dir.exists() and LEGACY_DATA_DIR.exists():
-        return "~/drishti-data"
-    return DEFAULT_DATA_DIR
 
 
 def _read_properties(path: Path) -> dict[str, str]:
@@ -57,7 +45,7 @@ def _write_properties(path: Path, props: dict[str, str]) -> None:
     lines = [
         "# Leadmark Local Configuration (macOS & Windows compatible)",
         "# Edit here or from the Settings page inside Leadmark.",
-        f"data_dir={props.get('data_dir', _default_data_dir_raw())}",
+        f"data_dir={props.get('data_dir', DEFAULT_DATA_DIR)}",
         f"jira_base_url={props.get('jira_base_url', '')}",
         f"git_commit_interval_minutes={props.get('git_commit_interval_minutes', str(DEFAULT_GIT_INTERVAL_MINUTES))}",
         "",
@@ -77,11 +65,8 @@ class AppConfig:
 def load_config() -> AppConfig:
     props_path = _resolve_properties_path()
     props = _read_properties(props_path)
-    env_dir = (
-        os.environ.get("LEADMARK_DATA_DIR", "").strip()
-        or os.environ.get("DRISHTI_DATA_DIR", "").strip()
-    )
-    raw_dir = env_dir or props.get("data_dir", "").strip() or _default_data_dir_raw()
+    env_dir = os.environ.get("LEADMARK_DATA_DIR", "").strip()
+    raw_dir = env_dir or props.get("data_dir", "").strip() or DEFAULT_DATA_DIR
     resolved_dir = Path(raw_dir).expanduser().resolve()
     jira_base_url = props.get("jira_base_url", "").strip()
     raw_interval = props.get("git_commit_interval_minutes", "").strip()

@@ -10,7 +10,7 @@ import webbrowser
 
 import uvicorn
 
-HOST = os.environ.get("LEADMARK_HOST", os.environ.get("DRISHTI_HOST", "127.0.0.1"))
+HOST = os.environ.get("LEADMARK_HOST", "127.0.0.1")
 DEFAULT_PORT = 9420
 
 
@@ -28,11 +28,11 @@ def _open_browser_later(url: str) -> None:
 
 
 def main() -> None:
-    env_port = os.environ.get("LEADMARK_PORT", os.environ.get("DRISHTI_PORT", "")).strip()
+    env_port = os.environ.get("LEADMARK_PORT", "").strip()
     port = int(env_port) if env_port else _pick_port(HOST, DEFAULT_PORT)
     url = f"http://{HOST}:{port}"
 
-    no_browser = os.environ.get("LEADMARK_NO_BROWSER", os.environ.get("DRISHTI_NO_BROWSER", ""))
+    no_browser = os.environ.get("LEADMARK_NO_BROWSER", "")
     if no_browser.lower() not in ("1", "true", "yes"):
         threading.Thread(target=_open_browser_later, args=(url,), daemon=True).start()
 
