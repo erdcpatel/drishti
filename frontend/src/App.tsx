@@ -3,6 +3,7 @@ import {
   Briefcase,
   Calendar,
   CheckCircle2,
+  Download,
   GitBranch,
   Grid2X2,
   LayoutDashboard,
@@ -88,6 +89,7 @@ export default function App() {
   const [gitStatus, setGitStatus] = useState({ message: 'git clean', time: 'now' });
   const [gitDirty, setGitDirty] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const shortcutLabel = useMemo(() => getShortcutLabel(), []);
 
@@ -258,6 +260,33 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      showToast('Leadmark installed as a desktop app', 3200);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    try {
+      await installPrompt.userChoice;
+    } finally {
+      setInstallPrompt(null);
+    }
+  };
 
   // Derived Data (exclude done & hidden backlog from Matrix/Today/overdue)
   const activeTasks = useMemo(
@@ -1072,6 +1101,20 @@ export default function App() {
           </nav>
 
           <div className={`p-2.5 border-t space-y-2 ${theme.border}`}>
+            {installPrompt && (
+              <button
+                onClick={() => void handleInstallApp()}
+                className={`w-full flex items-center justify-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                  isDark
+                    ? 'bg-amber-950/40 border-amber-800/80 text-amber-200 hover:bg-amber-900/40'
+                    : 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
+                }`}
+                title="Install Leadmark as a standalone desktop app window"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                {sidebarOpen && <span>Install App</span>}
+              </button>
+            )}
             {sidebarOpen && (
               <button
                 onClick={() => void handleGitCommitNow()}
