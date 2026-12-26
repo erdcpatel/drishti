@@ -18,27 +18,25 @@ export function BacklinksCard({
   refreshToken: number;
   onSelect: (item: BacklinkItem) => void;
 }) {
-  const [items, setItems] = useState<BacklinkItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const requestKey = `${kind}:${slug}:${refreshToken}`;
+  const [state, setState] = useState<{ key: string; items: BacklinkItem[] }>({ key: '', items: [] });
+  const loading = state.key !== requestKey;
+  const items = state.key === requestKey ? state.items : [];
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .backlinks(kind, slug)
       .then((res) => {
-        if (active) setItems(res);
+        if (active) setState({ key: requestKey, items: res });
       })
       .catch(() => {
-        if (active) setItems([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) setState({ key: requestKey, items: [] });
       });
     return () => {
       active = false;
     };
-  }, [kind, slug, refreshToken]);
+  }, [kind, slug, requestKey]);
 
   const badgeStyle: Record<BacklinkItem['kind'], string> = {
     Task: isDark ? 'bg-blue-950/60 text-blue-300 border-blue-900' : 'bg-blue-50 text-blue-700 border-blue-200',

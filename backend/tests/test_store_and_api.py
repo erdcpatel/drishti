@@ -513,5 +513,33 @@ def test_backlog_status_backlinks_and_tag_queries(tmp_path: Path, monkeypatch) -
     assert {"CONCERN", "DECISION", "IMPACT", "COACHING"}.issubset(tag_names)
 
 
+def test_multiline_note_round_trip_no_indent_drift(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "multiline-data"
+    monkeypatch.setenv("LEADMARK_DATA_DIR", str(data_dir))
+    client = TestClient(app)
+
+    client.post("/api/meetings", json={"title": "Design Sync", "cadence": "Weekly"})
+    multiline = "Point 1\nPoint 2\nPoint 3"
+
+    for _ in range(3):
+        res = client.post(
+            "/api/meetings/design-sync/logs",
+            json={
+                "index": 0,
+                "entry": {
+                    "date": "2026-12-26",
+                    "updates": multiline,
+                    "concerns": "Issue A\nIssue B",
+                    "decisions": "",
+                    "actionItems": [],
+                },
+            },
+        )
+        assert res.status_code == 200
+        log = res.json()["logs"][0]
+        assert log["updates"] == multiline
+        assert log["concerns"] == "Issue A\nIssue B"
+
+
 
 

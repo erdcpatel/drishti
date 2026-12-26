@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArrowUpRight,
@@ -360,6 +360,20 @@ function IdeaFormModal({
   const [solution, setSolution] = useState(initial?.solution || '');
   const [isFull, setIsFull] = useState(false);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isFull) {
+        e.stopPropagation();
+        setIsFull(false);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFull, onClose]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -539,7 +553,7 @@ export function SettingsScreen({
 
   return (
     <div className="space-y-4">
-      {/* Storage Location & Jira Base URL (drishti.properties) */}
+      {/* Storage Location & Jira Base URL (leadmark.properties) */}
       <div className={`rounded-xl border overflow-hidden ${theme.card}`}>
         <div className={`px-5 py-3.5 border-b flex items-center gap-2 ${theme.border}`}>
           <FolderOpen className="w-4 h-4 text-blue-500" />

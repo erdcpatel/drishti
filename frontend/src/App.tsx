@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -161,8 +161,19 @@ export default function App() {
   const [aiBundlePerson, setAiBundlePerson] = useState<Person | null>(null);
 
   const [gitStatus, setGitStatus] = useState({ message: 'git clean', time: 'now' });
+  const [gitDirty, setGitDirty] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const shortcutLabel = useMemo(() => getShortcutLabel(), []);
+
+  const showToast = (msg: string, ms = 3200) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, ms);
+  };
 
   const refreshAll = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -172,7 +183,9 @@ export default function App() {
       setDataDir(data.settings.dataDir);
       setJiraBaseUrl(data.settings.jiraBaseUrl);
       setGitCommitIntervalMinutes(data.settings.gitCommitIntervalMinutes ?? 240);
-      setGitPendingChanges(data.settings.gitPendingChanges ?? 0);
+      const pending = data.settings.gitPendingChanges ?? 0;
+      setGitPendingChanges(pending);
+      setGitDirty(pending > 0);
       setTasks(data.tasks);
       setIdeas(data.ideas);
       setPeople(data.people);
@@ -186,9 +199,15 @@ export default function App() {
       if (data.gitLog.length > 0) {
         setGitStatus({ message: data.gitLog[0].message, time: data.gitLog[0].time });
       }
-      setSelectedPersonSlug((prev) => prev || data.people[0]?.slug || '');
-      setSelectedLeadSlug((prev) => prev || data.leads[0]?.slug || '');
-      setSelectedMeetingSlug((prev) => prev || data.meetings[0]?.slug || '');
+      setSelectedPersonSlug((prev) =>
+        data.people.some((p) => p.slug === prev) ? prev : data.people[0]?.slug || ''
+      );
+      setSelectedLeadSlug((prev) =>
+        data.leads.some((l) => l.slug === prev) ? prev : data.leads[0]?.slug || ''
+      );
+      setSelectedMeetingSlug((prev) =>
+        data.meetings.some((m) => m.slug === prev) ? prev : data.meetings[0]?.slug || ''
+      );
     } catch (err) {
       setBackendError(err instanceof Error ? err.message : 'Unable to reach local backend');
     } finally {
@@ -197,45 +216,89 @@ export default function App() {
   };
 
   useEffect(() => {
-    void refreshAll();
+    let active = true;
+    api
+      .bootstrap()
+      .then((data) => {
+        if (!active) return;
+        setToday(data.today);
+        setDataDir(data.settings.dataDir);
+        setJiraBaseUrl(data.settings.jiraBaseUrl);
+        setGitCommitIntervalMinutes(data.settings.gitCommitIntervalMinutes ?? 240);
+        const pending = data.settings.gitPendingChanges ?? 0;
+        setGitPendingChanges(pending);
+        setGitDirty(pending > 0);
+        setTasks(data.tasks);
+        setIdeas(data.ideas);
+        setPeople(data.people);
+        setLeads(data.leads);
+        setMeetings(data.meetings);
+        setRituals(data.rituals);
+        setArchiveBatches(data.archiveBatches);
+        setGitLog(data.gitLog);
+        setParseErrors(data.parseErrors || []);
+        setBackendError(null);
+        if (data.gitLog.length > 0) {
+          setGitStatus({ message: data.gitLog[0].message, time: data.gitLog[0].time });
+        }
+        setSelectedPersonSlug((prev) =>
+          data.people.some((p) => p.slug === prev) ? prev : data.people[0]?.slug || ''
+        );
+        setSelectedLeadSlug((prev) =>
+          data.leads.some((l) => l.slug === prev) ? prev : data.leads[0]?.slug || ''
+        );
+        setSelectedMeetingSlug((prev) =>
+          data.meetings.some((m) => m.slug === prev) ? prev : data.meetings[0]?.slug || ''
+        );
+      })
+      .catch((err) => {
+        if (active) setBackendError(err instanceof Error ? err.message : 'Unable to reach local backend');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
     const onFocus = () => void refreshAll(true);
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   const recordChange = (toastMsg: string, gitMsg?: string) => {
     if (gitMsg) {
-      setGitPendingChanges((n) => n + 1);
+      setGitDirty(true);
       setGitStatus({ message: 'unsaved in git', time: 'pending' });
     }
-    setToast(toastMsg);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === toastMsg ? null : prev));
-    }, 3200);
+    showToast(toastMsg);
   };
 
   const handleGitCommitNow = async () => {
     try {
       const res = await api.gitCommitNow();
       setGitPendingChanges(res.pendingChanges);
+      setGitDirty(res.pendingChanges > 0);
       setGitLog(res.gitLog);
       setGitStatus({
         message: res.committed ? 'committed' : 'git clean',
         time: 'just now'
       });
-      setToast(res.committed ? 'Git snapshot committed' : 'No pending changes to commit');
-      window.setTimeout(() => setToast(null), 3000);
+      showToast(res.committed ? 'Git snapshot committed' : 'No pending changes to commit', 3000);
     } catch (err) {
-      setToast(`Git commit failed: ${err instanceof Error ? err.message : 'error'}`);
-      window.setTimeout(() => setToast(null), 3200);
+      showToast(`Git commit failed: ${err instanceof Error ? err.message : 'error'}`);
     }
   };
 
   const handleSaveGitInterval = async (minutes: number) => {
-    await api.saveSettings({ gitCommitIntervalMinutes: minutes });
-    setGitCommitIntervalMinutes(minutes);
-    setToast(minutes === 0 ? 'Git commits set to manual only' : `Git auto-commit set to every ${minutes}m`);
-    window.setTimeout(() => setToast(null), 3000);
+    try {
+      await api.saveSettings({ gitCommitIntervalMinutes: minutes });
+      setGitCommitIntervalMinutes(minutes);
+      showToast(minutes === 0 ? 'Git commits set to manual only' : `Git auto-commit set to every ${minutes}m`, 3000);
+    } catch (err) {
+      showToast(`Failed to save interval: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   useEffect(() => {
@@ -246,7 +309,6 @@ export default function App() {
       }
       if (e.key === 'Escape') {
         setQuickCaptureOpen(false);
-        setEditingTaskId(null);
         setCompletingTaskId(null);
         setAddPersonOpen(false);
         setAiBundlePerson(null);
@@ -656,20 +718,28 @@ export default function App() {
   const handleAddParkingLotItem = async (personSlug: string, text: string) => {
     const target = people.find((p) => p.slug === personSlug);
     if (!target || !text.trim()) return;
-    const updated = await api.updatePersonParkingLot(personSlug, [...target.parkingLot, text.trim()]);
-    setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
-    recordChange('Added item to Parking Lot', `Update ${personSlug} parking lot`);
+    try {
+      const updated = await api.updatePersonParkingLot(personSlug, [...target.parkingLot, text.trim()]);
+      setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
+      recordChange('Added item to Parking Lot', `Update ${personSlug} parking lot`);
+    } catch (err) {
+      showToast(`Failed to add item: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleRemoveParkingLotItem = async (personSlug: string, index: number) => {
     const target = people.find((p) => p.slug === personSlug);
     if (!target) return;
-    const updated = await api.updatePersonParkingLot(
-      personSlug,
-      target.parkingLot.filter((_, i) => i !== index)
-    );
-    setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
-    recordChange('Removed Parking Lot item', `Update ${personSlug} parking lot`);
+    try {
+      const updated = await api.updatePersonParkingLot(
+        personSlug,
+        target.parkingLot.filter((_, i) => i !== index)
+      );
+      setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
+      recordChange('Removed Parking Lot item', `Update ${personSlug} parking lot`);
+    } catch (err) {
+      showToast(`Failed to remove item: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleAddSummaryBullet = async (
@@ -678,9 +748,13 @@ export default function App() {
     text: string
   ) => {
     if (!text.trim()) return;
-    const updated = await api.addSummaryBullet(personSlug, bucket, text.trim());
-    setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
-    recordChange('Updated Review Summary', `Update ${personSlug} review summary`);
+    try {
+      const updated = await api.addSummaryBullet(personSlug, bucket, text.trim());
+      setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
+      recordChange('Updated Review Summary', `Update ${personSlug} review summary`);
+    } catch (err) {
+      showToast(`Failed to add bullet: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleRemoveSummaryBullet = async (
@@ -688,67 +762,95 @@ export default function App() {
     bucket: 'impact' | 'coaching' | 'concerns',
     index: number
   ) => {
-    const updated = await api.removeSummaryBullet(personSlug, bucket, index);
-    setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
-    recordChange('Removed Review Summary bullet', `Update ${personSlug} review summary`);
+    try {
+      const updated = await api.removeSummaryBullet(personSlug, bucket, index);
+      setPeople((prev) => prev.map((p) => (p.slug === personSlug ? updated : p)));
+      recordChange('Removed Review Summary bullet', `Update ${personSlug} review summary`);
+    } catch (err) {
+      showToast(`Failed to remove bullet: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleAddLeadExpectation = async (leadSlug: string, text: string, target: string) => {
     const lead = leads.find((l) => l.slug === leadSlug);
     if (!lead || !text.trim()) return;
-    const next = [...lead.expectations, { id: `E-${Date.now()}`, text: text.trim(), target: target || '', status: 'todo' as const }];
-    const updated = await api.updateLeadExpectations(leadSlug, next);
-    setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
-    recordChange('Added expectation', `Update ${leadSlug} expectations`);
+    try {
+      const next = [...lead.expectations, { id: `E-${Date.now()}`, text: text.trim(), target: target || '', status: 'todo' as const }];
+      const updated = await api.updateLeadExpectations(leadSlug, next);
+      setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
+      recordChange('Added expectation', `Update ${leadSlug} expectations`);
+    } catch (err) {
+      showToast(`Failed to add expectation: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleRemoveLeadExpectation = async (leadSlug: string, expId: string) => {
     const lead = leads.find((l) => l.slug === leadSlug);
     if (!lead) return;
-    const updated = await api.updateLeadExpectations(
-      leadSlug,
-      lead.expectations.filter((e) => e.id !== expId)
-    );
-    setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
-    recordChange('Removed expectation', `Update ${leadSlug} expectations`);
+    try {
+      const updated = await api.updateLeadExpectations(
+        leadSlug,
+        lead.expectations.filter((e) => e.id !== expId)
+      );
+      setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
+      recordChange('Removed expectation', `Update ${leadSlug} expectations`);
+    } catch (err) {
+      showToast(`Failed to remove expectation: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleAddLeadParkingLot = async (leadSlug: string, text: string) => {
     const lead = leads.find((l) => l.slug === leadSlug);
     if (!lead || !text.trim()) return;
-    const updated = await api.updateLeadParkingLot(leadSlug, [...lead.parkingLot, text.trim()]);
-    setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
-    recordChange('Added lead Parking Lot item', `Update ${leadSlug} parking lot`);
+    try {
+      const updated = await api.updateLeadParkingLot(leadSlug, [...lead.parkingLot, text.trim()]);
+      setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
+      recordChange('Added lead Parking Lot item', `Update ${leadSlug} parking lot`);
+    } catch (err) {
+      showToast(`Failed to add item: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleRemoveLeadParkingLot = async (leadSlug: string, index: number) => {
     const lead = leads.find((l) => l.slug === leadSlug);
     if (!lead) return;
-    const updated = await api.updateLeadParkingLot(
-      leadSlug,
-      lead.parkingLot.filter((_, i) => i !== index)
-    );
-    setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
-    recordChange('Removed lead Parking Lot item', `Update ${leadSlug} parking lot`);
+    try {
+      const updated = await api.updateLeadParkingLot(
+        leadSlug,
+        lead.parkingLot.filter((_, i) => i !== index)
+      );
+      setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
+      recordChange('Removed lead Parking Lot item', `Update ${leadSlug} parking lot`);
+    } catch (err) {
+      showToast(`Failed to remove item: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleAddMeetingParkingLot = async (meetingSlug: string, text: string) => {
     const meeting = meetings.find((m) => m.slug === meetingSlug);
     if (!meeting || !text.trim()) return;
-    const updated = await api.updateMeetingParkingLot(meetingSlug, [...meeting.parkingLot, text.trim()]);
-    setMeetings((prev) => prev.map((m) => (m.slug === meetingSlug ? updated : m)));
-    recordChange('Added meeting Parking Lot item', `Update ${meetingSlug} parking lot`);
+    try {
+      const updated = await api.updateMeetingParkingLot(meetingSlug, [...meeting.parkingLot, text.trim()]);
+      setMeetings((prev) => prev.map((m) => (m.slug === meetingSlug ? updated : m)));
+      recordChange('Added meeting Parking Lot item', `Update ${meetingSlug} parking lot`);
+    } catch (err) {
+      showToast(`Failed to add item: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleRemoveMeetingParkingLot = async (meetingSlug: string, index: number) => {
     const meeting = meetings.find((m) => m.slug === meetingSlug);
     if (!meeting) return;
-    const updated = await api.updateMeetingParkingLot(
-      meetingSlug,
-      meeting.parkingLot.filter((_, i) => i !== index)
-    );
-    setMeetings((prev) => prev.map((m) => (m.slug === meetingSlug ? updated : m)));
-    recordChange('Removed meeting Parking Lot item', `Update ${meetingSlug} parking lot`);
+    try {
+      const updated = await api.updateMeetingParkingLot(
+        meetingSlug,
+        meeting.parkingLot.filter((_, i) => i !== index)
+      );
+      setMeetings((prev) => prev.map((m) => (m.slug === meetingSlug ? updated : m)));
+      recordChange('Removed meeting Parking Lot item', `Update ${meetingSlug} parking lot`);
+    } catch (err) {
+      showToast(`Failed to remove item: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleCreateTaskFromMeetingAction = async (
@@ -767,85 +869,129 @@ export default function App() {
   };
 
   const handleAddPerson = async (name: string, role: string) => {
-    const created = await api.createPerson(name, role);
-    setPeople((prev) => [...prev, created]);
-    setSelectedPersonSlug(created.slug);
-    setAddPersonOpen(false);
-    recordChange(`Created people/${created.slug}.md`, `Add ${created.slug}`);
+    try {
+      const created = await api.createPerson(name, role);
+      setPeople((prev) => [...prev, created]);
+      setSelectedPersonSlug(created.slug);
+      setAddPersonOpen(false);
+      recordChange(`Created people/${created.slug}.md`, `Add ${created.slug}`);
+    } catch (err) {
+      showToast(`Failed to add person: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleAddLead = async (name: string, role: string) => {
-    const created = await api.createLead(name, role);
-    setLeads((prev) => [...prev, created]);
-    setSelectedLeadSlug(created.slug);
-    recordChange(`Created leads/${created.slug}.md`, `Add lead: ${created.slug}`);
+    try {
+      const created = await api.createLead(name, role);
+      setLeads((prev) => [...prev, created]);
+      setSelectedLeadSlug(created.slug);
+      recordChange(`Created leads/${created.slug}.md`, `Add lead: ${created.slug}`);
+    } catch (err) {
+      showToast(`Failed to add lead: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleAddMeeting = async (title: string, cadence: string) => {
-    const created = await api.createMeeting(title, cadence);
-    setMeetings((prev) => [...prev, created]);
-    setSelectedMeetingSlug(created.slug);
-    recordChange(`Created meetings/${created.slug}.md`, `Add meeting: ${created.slug}`);
+    try {
+      const created = await api.createMeeting(title, cadence);
+      setMeetings((prev) => [...prev, created]);
+      setSelectedMeetingSlug(created.slug);
+      recordChange(`Created meetings/${created.slug}.md`, `Add meeting: ${created.slug}`);
+    } catch (err) {
+      showToast(`Failed to add meeting: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleToggleLeadExpectation = async (leadSlug: string, expId: string) => {
     const lead = leads.find((l) => l.slug === leadSlug);
     if (!lead) return;
-    const next = lead.expectations.map((e) =>
-      e.id === expId ? { ...e, status: (e.status === 'done' ? 'todo' : 'done') as 'todo' | 'done' } : e
-    );
-    const updated = await api.updateLeadExpectations(leadSlug, next);
-    setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
-    recordChange('Updated lead commitment status', `Update ${leadSlug}`);
+    try {
+      const next = lead.expectations.map((e) =>
+        e.id === expId ? { ...e, status: (e.status === 'done' ? 'todo' : 'done') as 'todo' | 'done' } : e
+      );
+      const updated = await api.updateLeadExpectations(leadSlug, next);
+      setLeads((prev) => prev.map((l) => (l.slug === leadSlug ? updated : l)));
+      recordChange('Updated lead commitment status', `Update ${leadSlug}`);
+    } catch (err) {
+      showToast(`Failed to update expectation: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleToggleRitualStep = async (ritualId: string, stepId: string) => {
+    const prevRituals = rituals;
     const next = rituals.map((r) =>
       r.id === ritualId
         ? { ...r, steps: r.steps.map((s) => (s.id === stepId ? { ...s, done: !s.done } : s)) }
         : r
     );
     setRituals(next);
-    await api.saveRituals(next);
+    try {
+      await api.saveRituals(next);
+    } catch (err) {
+      setRituals(prevRituals);
+      showToast(`Failed to save ritual: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleCompleteRitual = async (ritualId: string) => {
+    const prevRituals = rituals;
     const next = rituals.map((r) =>
       r.id === ritualId
         ? { ...r, completed: true, steps: r.steps.map((s) => ({ ...s, done: true })) }
         : r
     );
     setRituals(next);
-    await api.saveRituals(next);
-    recordChange('Marked ritual complete', `Ritual ${ritualId} done`);
+    try {
+      await api.saveRituals(next);
+      recordChange('Marked ritual complete', `Ritual ${ritualId} done`);
+    } catch (err) {
+      setRituals(prevRituals);
+      showToast(`Failed to complete ritual: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   // Settings: Sample Data Seed & Timestamped Archive Cleanup (Zero Delete)
   const handleCleanupSampleData = async () => {
-    const res = await api.cleanupSample();
-    await refreshAll(true);
-    recordChange(
-      `Moved ${res.moved} sample items to archive/${res.timestamp}/ (nothing deleted)`,
-      `Archive sample data -> archive/${res.timestamp}/`
-    );
+    try {
+      const res = await api.cleanupSample();
+      await refreshAll(true);
+      recordChange(
+        `Moved ${res.moved} sample items to archive/${res.timestamp}/ (nothing deleted)`,
+        `Archive sample data -> archive/${res.timestamp}/`
+      );
+    } catch (err) {
+      showToast(`Cleanup failed: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleSeedSampleData = async () => {
-    const res = await api.seedSample();
-    await refreshAll(true);
-    recordChange(`Loaded ${res.created} sample files for learning`, 'Seed sample data');
+    try {
+      const res = await api.seedSample();
+      await refreshAll(true);
+      recordChange(`Loaded ${res.created} sample files for learning`, 'Seed sample data');
+    } catch (err) {
+      showToast(`Seed failed: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleSaveDataDir = async (dir: string) => {
-    await api.saveSettings({ dataDir: dir });
-    await refreshAll(true);
-    recordChange(`Updated leadmark.properties -> data_dir=${dir}`, `Config: set data_dir`);
+    try {
+      await api.saveSettings({ dataDir: dir });
+      await refreshAll(true);
+      recordChange(`Updated leadmark.properties -> data_dir=${dir}`, `Config: set data_dir`);
+    } catch (err) {
+      showToast(`Failed to save path: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleSaveJiraBaseUrl = async (url: string) => {
-    await api.saveSettings({ jiraBaseUrl: url });
-    setJiraBaseUrl(url);
-    recordChange(`Updated leadmark.properties -> jira_base_url`, `Config: set jira_base_url`);
+    try {
+      await api.saveSettings({ jiraBaseUrl: url });
+      setJiraBaseUrl(url);
+      recordChange(`Updated leadmark.properties -> jira_base_url`, `Config: set jira_base_url`);
+    } catch (err) {
+      showToast(`Failed to save Jira URL: ${err instanceof Error ? err.message : 'error'}`);
+    }
   };
 
   const handleSelectBacklink = (item: BacklinkItem) => {
@@ -998,11 +1144,11 @@ export default function App() {
               >
                 <GitBranch
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    gitPendingChanges > 0 ? 'text-amber-500' : 'text-emerald-500'
+                    gitDirty ? 'text-amber-500' : 'text-emerald-500'
                   }`}
                 />
                 <span className="truncate">
-                  {gitPendingChanges > 0 ? `${gitPendingChanges} pending · Commit` : gitStatus.message}
+                  {gitDirty ? 'Pending changes · Commit' : gitStatus.message}
                 </span>
                 <span className="ml-auto shrink-0 opacity-70">{gitStatus.time}</span>
               </button>
@@ -1140,6 +1286,7 @@ export default function App() {
 
               {activeNav === 'people' && (
                 <PeopleScreen
+                  key={selectedPerson?.slug || 'none'}
                   theme={theme}
                   isDark={isDark}
                   people={people}
@@ -1161,6 +1308,7 @@ export default function App() {
 
               {activeNav === 'leads' && (
                 <LeadsScreen
+                  key={selectedLead?.slug || 'none'}
                   theme={theme}
                   isDark={isDark}
                   leads={leads}
@@ -1180,6 +1328,7 @@ export default function App() {
 
               {activeNav === 'meetings' && (
                 <MeetingsScreen
+                  key={selectedMeeting?.slug || 'none'}
                   theme={theme}
                   isDark={isDark}
                   meetings={meetings}
@@ -1209,6 +1358,7 @@ export default function App() {
 
               {activeNav === 'settings' && (
                 <SettingsScreen
+                  key={`${dataDir}:${jiraBaseUrl}:${gitCommitIntervalMinutes}`}
                   theme={theme}
                   isDark={isDark}
                   dataDir={dataDir}
@@ -1276,6 +1426,7 @@ export default function App() {
 
         {editingTask && (
           <TaskEditDrawer
+            key={editingTask.id}
             theme={theme}
             isDark={isDark}
             task={editingTask}
@@ -2148,12 +2299,6 @@ function PeopleScreen({
       : null;
 
   useEffect(() => {
-    setEditingIndex(null);
-    setEditorFull(false);
-    setDraftSavedAt(null);
-  }, [selectedPerson?.slug]);
-
-  useEffect(() => {
     if (!draftKey || editingIndex === null) return;
     const t = window.setTimeout(() => {
       writeDraft(draftKey, draft);
@@ -2721,12 +2866,6 @@ function LeadsScreen({
     selectedLead && editingIndex !== null ? `drishti_draft_lead_${selectedLead.slug}_${editingIndex}` : null;
 
   useEffect(() => {
-    setEditingIndex(null);
-    setEditorFull(false);
-    setDraftSavedAt(null);
-  }, [selectedLead?.slug]);
-
-  useEffect(() => {
     if (!draftKey || editingIndex === null) return;
     const t = window.setTimeout(() => {
       writeDraft(draftKey, draft);
@@ -3270,12 +3409,6 @@ function MeetingsScreen({
     selectedMeeting && editingIndex !== null
       ? `drishti_draft_meeting_${selectedMeeting.slug}_${editingIndex}`
       : null;
-
-  useEffect(() => {
-    setEditingIndex(null);
-    setEditorFull(false);
-    setDraftSavedAt(null);
-  }, [selectedMeeting?.slug]);
 
   useEffect(() => {
     if (!draftKey || editingIndex === null) return;
@@ -3844,8 +3977,18 @@ function TaskEditDrawer({
   const [isFullScreen, setIsFullScreen] = useState(false);
 
   useEffect(() => {
-    setForm(task);
-  }, [task]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isFullScreen) {
+        e.stopPropagation();
+        setIsFullScreen(false);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFullScreen, onClose]);
 
   const submitComment = (statusOverride?: TaskStatus) => {
     if (!comment.trim() && !statusOverride) return;
@@ -4521,26 +4664,20 @@ function GlobalSearchModal({
   const q = query.trim().toLowerCase();
   const isCaptureSyntax = /^(todo\s|#)/i.test(query.trim()) || /#(q1|q2|q3|q4|email|today|idea)\b/i.test(query);
   const [selectedTag, setSelectedTag] = useState<'CONCERN' | 'DECISION' | 'IMPACT' | 'COACHING' | null>(null);
-  const [tagHits, setTagHits] = useState<TagHit[]>([]);
-  const [tagLoading, setTagLoading] = useState(false);
+  const [tagState, setTagState] = useState<{ tag: string; hits: TagHit[] }>({ tag: '', hits: [] });
+  const tagLoading = selectedTag !== null && tagState.tag !== selectedTag;
+  const tagHits = selectedTag !== null && tagState.tag === selectedTag ? tagState.hits : [];
 
   useEffect(() => {
-    if (!selectedTag) {
-      setTagHits([]);
-      return;
-    }
+    if (!selectedTag) return;
     let active = true;
-    setTagLoading(true);
     api
       .tags(selectedTag)
       .then((res) => {
-        if (active) setTagHits(res);
+        if (active) setTagState({ tag: selectedTag, hits: res });
       })
       .catch(() => {
-        if (active) setTagHits([]);
-      })
-      .finally(() => {
-        if (active) setTagLoading(false);
+        if (active) setTagState({ tag: selectedTag, hits: [] });
       });
     return () => {
       active = false;
@@ -4664,6 +4801,17 @@ function GlobalSearchModal({
       <div className={`w-full max-w-2xl rounded-xl border shadow-2xl overflow-hidden ${theme.card}`}>
         <form
           onSubmit={(e) => {
+            if (selectedTag) {
+              e.preventDefault();
+              if (tagHits.length > 0) {
+                const hit = tagHits[0];
+                if (hit.kind === 'Task') onSelectTask(hit.id);
+                else if (hit.kind === 'Person') onSelectPerson(hit.id);
+                else if (hit.kind === 'Lead') onSelectLead(hit.id);
+                else if (hit.kind === 'Meeting') onSelectMeeting(hit.id);
+              }
+              return;
+            }
             if (results.length > 0 && !isCaptureSyntax) {
               e.preventDefault();
               results[0].onSelect();
