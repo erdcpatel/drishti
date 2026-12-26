@@ -83,7 +83,7 @@ export function PeopleScreen({
 
   const draftKey =
     selectedPerson && editingIndex !== null
-      ? `drishti_draft_person_${selectedPerson.slug}_${editingIndex}`
+      ? `leadmark_draft_person_${selectedPerson.slug}_${editingIndex}`
       : null;
 
   useEffect(() => {
@@ -116,7 +116,7 @@ export function PeopleScreen({
   }
 
   const startNewLog = () => {
-    const key = `drishti_draft_person_${selectedPerson.slug}_new`;
+    const key = `leadmark_draft_person_${selectedPerson.slug}_new`;
     const saved = readDraft<typeof draft>(key);
     setDraft(
       saved || { date: TODAY, workingOn: '', coaching: '', feedbackRequested: '', concerns: '', actionItems: '' }
@@ -127,7 +127,7 @@ export function PeopleScreen({
 
   const startEditLog = (idx: number) => {
     const log = selectedPerson.logs[idx];
-    const key = `drishti_draft_person_${selectedPerson.slug}_${idx}`;
+    const key = `leadmark_draft_person_${selectedPerson.slug}_${idx}`;
     const saved = readDraft<typeof draft>(key);
     setDraft(
       saved || {
@@ -651,7 +651,7 @@ export function LeadsScreen({
   const [draft, setDraft] = useState({ date: TODAY, inputs: '', covered: '', decisions: '', actionItems: '' });
 
   const draftKey =
-    selectedLead && editingIndex !== null ? `drishti_draft_lead_${selectedLead.slug}_${editingIndex}` : null;
+    selectedLead && editingIndex !== null ? `leadmark_draft_lead_${selectedLead.slug}_${editingIndex}` : null;
 
   useEffect(() => {
     if (!draftKey || editingIndex === null) return;
@@ -709,7 +709,7 @@ export function LeadsScreen({
   }
 
   const startNew = () => {
-    const key = `drishti_draft_lead_${selectedLead.slug}_new`;
+    const key = `leadmark_draft_lead_${selectedLead.slug}_new`;
     const saved = readDraft<typeof draft>(key);
     setDraft(saved || { date: TODAY, inputs: '', covered: '', decisions: '', actionItems: '' });
     setDraftSavedAt(saved ? 'Restored draft' : null);
@@ -718,7 +718,7 @@ export function LeadsScreen({
 
   const startEdit = (idx: number) => {
     const log = selectedLead.logs[idx];
-    const key = `drishti_draft_lead_${selectedLead.slug}_${idx}`;
+    const key = `leadmark_draft_lead_${selectedLead.slug}_${idx}`;
     const saved = readDraft<typeof draft>(key);
     setDraft(
       saved || {
@@ -1195,7 +1195,7 @@ export function MeetingsScreen({
 
   const draftKey =
     selectedMeeting && editingIndex !== null
-      ? `drishti_draft_meeting_${selectedMeeting.slug}_${editingIndex}`
+      ? `leadmark_draft_meeting_${selectedMeeting.slug}_${editingIndex}`
       : null;
 
   useEffect(() => {
@@ -1254,7 +1254,7 @@ export function MeetingsScreen({
   }
 
   const startNew = () => {
-    const key = `drishti_draft_meeting_${selectedMeeting.slug}_new`;
+    const key = `leadmark_draft_meeting_${selectedMeeting.slug}_new`;
     const saved = readDraft<typeof draft>(key);
     setDraft(saved || { date: TODAY, updates: '', concerns: '', decisions: '', actionItemsText: '' });
     setDraftSavedAt(saved ? 'Restored draft' : null);
@@ -1263,7 +1263,7 @@ export function MeetingsScreen({
 
   const startEdit = (idx: number) => {
     const log = selectedMeeting.logs[idx];
-    const key = `drishti_draft_meeting_${selectedMeeting.slug}_${idx}`;
+    const key = `leadmark_draft_meeting_${selectedMeeting.slug}_${idx}`;
     const saved = readDraft<typeof draft>(key);
     setDraft(
       saved || {

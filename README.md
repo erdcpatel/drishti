@@ -30,8 +30,7 @@ jira_base_url=https://your-company.atlassian.net/browse/
 git_commit_interval_minutes=240
 ```
 
-- Environment variable `LEADMARK_DATA_DIR` (or legacy `DRISHTI_DATA_DIR`) overrides `data_dir`.
-- Existing `~/drishti-data` and `drishti.properties` continue to work automatically with zero data loss.
+- Environment variable `LEADMARK_DATA_DIR` overrides `data_dir`.
 - On first run, Leadmark automatically initializes `people/`, `leads/`, `meetings/`, `ideas/`, `tasks/active/`, `tasks/done/`, `archive/`, `prompts/midyear-review.md`, `AGENT.md`, `.gitattributes`, and local `.git`.
 
 ---
