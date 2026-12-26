@@ -85,6 +85,12 @@ leadmark
 
 Open **http://127.0.0.1:9420** (API docs available at **http://127.0.0.1:9420/docs**).
 
+### Install as a Desktop App (PWA)
+Leadmark includes a Web App Manifest (`manifest.webmanifest`) and a lightweight service worker (`sw.js`):
+- **Chrome / Edge:** Click **Install App** in the sidebar footer (or the install icon in the address bar).
+- **Safari (macOS):** Choose **File → Add to Dock**.
+- The local Python server (`leadmark`) still needs to be running for data access; if it's stopped, Leadmark shows a friendly offline screen with a retry button.
+
 *(If `9420` is busy, Leadmark automatically picks the next free port. To force a specific port, set `LEADMARK_PORT`, e.g., `LEADMARK_PORT=9500 leadmark` on macOS/Linux or `$env:LEADMARK_PORT=9500; leadmark` on Windows PowerShell.)*
 
 ---
